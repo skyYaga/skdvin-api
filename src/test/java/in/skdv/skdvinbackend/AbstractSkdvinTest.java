@@ -4,15 +4,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.cloud.contract.wiremock.AutoConfigureWireMock;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.mongodb.MongoDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
+import org.wiremock.spring.ConfigureWireMock;
+import org.wiremock.spring.EnableWireMock;
 
 import java.time.ZoneId;
 
@@ -28,7 +29,7 @@ import java.time.ZoneId;
         "auth0.management.client-secret=foo",
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://example.com"
 })
-@AutoConfigureWireMock(httpsPort = 6443)
+@EnableWireMock(@ConfigureWireMock(httpsPort = 6443))
 public abstract class AbstractSkdvinTest {
 
     protected final ZoneId zoneId = ZoneId.of("Europe/Berlin");
@@ -38,7 +39,7 @@ public abstract class AbstractSkdvinTest {
 
     @Container
     @ServiceConnection
-    static MongoDBContainer mongoDb = new MongoDBContainer(DockerImageName.parse("mongo:6.0"));
+    static MongoDBContainer mongoDb = new MongoDBContainer(DockerImageName.parse("mongo:8.0")).withReplicaSet();
 
     @BeforeEach
     void setupMocks() {
