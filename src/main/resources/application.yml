@@ -54,7 +54,3 @@ springdoc:
     path: /docs/swagger-ui.html
     docExpansion: none
     tagsSorter: alpha
-
-mongock:
-  migration-scan-package:
-    - in.skdv.skdvinbackend.migration
