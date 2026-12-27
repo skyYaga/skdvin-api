@@ -21,6 +21,6 @@ jobs:
           java-version: 25
 
       - name: Publish to GitHub Packages Apache Maven
-        run: mvn -B deploy
+        run: ./mvnw -B deploy
         env:
           GITHUB_TOKEN: ${{ github.token }}

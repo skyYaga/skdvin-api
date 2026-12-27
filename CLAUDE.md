@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+REST API backend for skdvin, a tandem skydiving booking system (jumpdays, time slots, customer appointments, tandem masters, video flyers, legacy vouchers). Spring Boot 4.2 / Java 25 / Maven, MongoDB, Auth0 for authentication. Base package: `in.skdv.skdvinbackend`.
+
+## Commands
+
+```bash
+./mvnw clean verify                     # build + run all tests (Docker needed, see below)
+./mvnw clean verify -Pcoverage          # what CI runs, with JaCoCo coverage (plus SonarCloud)
+./mvnw test -Dtest=AppointmentServiceTest                 # one test class
+./mvnw test -Dtest=AppointmentServiceTest#testMethodName  # one test method
+./mvnw spring-boot:run -Dspring-boot.run.profiles=localdev # run locally on port 8081
+```
+
+- **Tests need Docker**: `AbstractSkdvinTest` starts a `mongo:8.0` Testcontainer with a replica set (`@ServiceConnection`), plus a WireMock server (`wiremock-spring-boot`, `@EnableWireMock`) on HTTPS port 6443 that stands in for the Auth0 Management API.
+- **Local run** needs MongoDB as a **replica set**, because the app uses Mongo transactions (`MongoTransactionManager`). Start it with `docker compose -f mongo-local/docker-compose.yml up`. The default `DB_URI` is `mongodb://localhost:27017/test?replicaSet=rs0`. It is bound to `spring.mongodb.uri`; Boot 4 no longer reads `spring.data.mongodb.uri`.
+- Config comes from env vars in `application.yml` (`AUTH0_*`, `MAIL_*`, `DB_URI`, `SKDVIN_BASEURL`, `SKDVIN_FROM`, `SKDVIN_CORS_ENABLED`). `application-localdev.yml` is gitignored and holds the local dev values.
+- Swagger UI: `/docs/swagger-ui.html`, OpenAPI JSON: `/docs/api-docs`.
+- CI runs on pushes and PRs to `master` and `develop`. Dependabot minor and patch PRs merge automatically. Releases use `maven-release-plugin` and publish to GitHub Packages.
+
+## Architecture
+
+The code is layered: `controller/api` → `service` (interfaces `I*Service`, implementations in `service/impl`) → `repository` (Spring Data Mongo).
+
+**Domain model: appointments live inside jumpdays.** A `Jumpday` (one Mongo document per date) holds a list of `Slot`s (time plus capacities for tandem, picOrVid, picAndVid and handcam), and each `Slot` holds its embedded `Appointment`s. Appointments have no collection of their own. Finding, updating or deleting one means loading or searching the jumpday documents (see `AppointmentService`). Slot availability is computed in `Slot` (the `get*Available()` methods and `isValidForQuery`). picAndVid bookings also use up picOrVid capacity. Appointment IDs are numeric and come from `SequenceRepository`, a counter document updated with `findAndModify`.
+
+**Model packages:**
+- `model/common`: `Abstract*` base classes shared by entities and DTOs, plus query/result types (`SlotQuery`, `FreeSlot`, `GroupSlot`).
+- `model/entity`: Mongo documents and embedded types.
+- `model/dto`: API payloads.
+- `model/mapper`: MapStruct mappers. The compiler args set them to the Spring component model with constructor injection, and they work alongside Lombok through `lombok-mapstruct-binding`.
+
+Controllers map DTO ↔ entity with these mappers and wrap every response in `util.GenericResult<T>` (`success`, `payload`, `message`).
+
+**Security:** this is an OAuth2 resource server that takes Auth0 JWTs. Authorities are read from the `permissions` claim, which yields `SCOPE_` prefixed strings (constants in `config/Authorities`). Endpoints are protected with `@PreAuthorize("hasAuthority('SCOPE_...')")`. The public endpoints are whitelisted in `SecurityConfig`: `POST /api/appointment`, `GET /api/appointment/slots`, the appointment confirm link, `GET /api/settings/common` and `/docs/**`. User and role management goes through the Auth0 Management API (`Auth0UserService`). `UpdateAuth0TokenTask` refreshes its token.
+
+**Errors and i18n:** services throw the custom exceptions in `exception/` (`NotFoundException`, `InvalidRequestException`, the `ConflictException` subtypes, ...), each carrying an `ErrorMessage` enum. `GlobalExceptionAdvice` maps them to HTTP statuses and resolves the enum's key against `src/main/resources/i18n/messages*.properties`, with locale taken from `Accept-Language` and German as the default. A new `ErrorMessage` needs entries in all three properties files (default, `_de`, `_en`).
+
+**Email uses an outbox:** services don't send mail directly. They save an `OutgoingMail` (`EmailOutboxRepository`) with an `EmailType`, and `task/MailScheduler` sends the open entries every 10 s, marking each `SENT` or `FAILED`. Templates are Thymeleaf HTML in `templates/mail/html/`, with texts in `mail/mail-messages*.properties`. The other `@Scheduled` tasks are `CancelUnconfirmedAppointmentsTask` and `SendAppointmentReminderTask`.
+
+**Time handling:** the app timezone is `skdvin.timezone` (Europe/Berlin), exposed as a `ZoneId` bean and through `TimezoneService`. Custom Mongo converters in `repository/converter` store `LocalDate`/`LocalTime`. `AppointmentService` keeps a `clock` field that tests override with `ReflectionTestUtils.setField`.
+
+**Migrations:** none. Mongock was removed in the Boot 4 upgrade. Its five old change units had all been applied, and the leftover `mongockChangeLog`/`mongockLock` collections are unused. If a data migration is needed again, add a tool such as Flamingock.
+
+**Jackson 3:** Boot 4 uses Jackson 3 (`tools.jackson.*`, annotations still `com.fasterxml.jackson.annotation`). Jackson 3 doesn't use Lombok's package-private `@Builder` constructor, so deserialized classes need `@NoArgsConstructor`/`@AllArgsConstructor`. `application.yml` keeps the Jackson 2 behaviour of turning `null` for primitive fields into the default value.
+
+## Testing conventions
+
+- Integration tests use `@SpringBootTest` and extend `AbstractSkdvinTest` (Mongo container, WireMock, mocked `JwtDecoder`). Controller tests add `@AutoConfigureMockMvc`.
+- To authenticate a MockMvc request, send `.header("Authorization", MockJwtDecoder.addHeader(Authorities.READ_APPOINTMENTS))`. The mocked decoder turns the token string back into a JWT carrying that permission. A new authority must also be added to `MockJwtDecoder.convertPermission`.
+- `ModelMockHelper` builds test jumpdays, appointments, tandem masters and other fixtures.
+- Collaborators are mocked with `@MockitoBean` (for example `JavaMailSender` and `ISettingsService`).

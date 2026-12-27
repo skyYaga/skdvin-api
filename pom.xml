@@ -36,6 +36,7 @@
         <springdoc.version>3.3.1</springdoc.version>
         <jacoco.version>0.8.15</jacoco.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
+        <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
         <!-- extended by jacoco in the coverage profile -->
         <argLine></argLine>
     </properties>
@@ -153,6 +154,16 @@
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <!-- used by CI (mvn sonar:sonar); Maven 3.10 no longer resolves the sonar prefix on its own -->
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>${sonar-maven-plugin.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
