@@ -32,7 +32,7 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <sentry.version>8.69.1</sentry.version>
-        <wiremock-spring-boot.version>4.4.5</wiremock-spring-boot.version>
+        <wiremock-spring-boot.version>4.4.7</wiremock-spring-boot.version>
         <springdoc.version>3.3.1</springdoc.version>
         <jacoco.version>0.8.15</jacoco.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>

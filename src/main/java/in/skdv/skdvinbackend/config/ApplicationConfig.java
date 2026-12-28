@@ -12,6 +12,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -65,8 +66,9 @@ public class ApplicationConfig {
                     HttpMethod.PATCH.name(),
                     HttpMethod.DELETE.name()
             ));
-            // same defaults as CorsRegistry: all headers, max age 30 min
-            config.applyPermitDefaultValues();
+            // same defaults as CorsRegistry: all request headers, max age 30 min
+            config.setAllowedHeaders(List.of(CorsConfiguration.ALL));
+            config.setMaxAge(Duration.ofMinutes(30));
             source.registerCorsConfiguration("/**", config);
         }
         return source;

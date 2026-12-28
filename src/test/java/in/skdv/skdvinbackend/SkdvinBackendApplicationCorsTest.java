@@ -35,6 +35,7 @@ class SkdvinBackendApplicationCorsTest {
                         HttpMethod.DELETE.name()),
                 corsConfiguration.getAllowedMethods());
         assertEquals(Collections.singletonList(CorsConfiguration.ALL), corsConfiguration.getAllowedHeaders());
+        assertEquals(1800L, corsConfiguration.getMaxAge());
     }
 
     @Test
