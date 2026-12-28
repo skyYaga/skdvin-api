@@ -10,6 +10,9 @@ import in.skdv.skdvinbackend.model.entity.settings.Settings;
 import in.skdv.skdvinbackend.model.mapper.SettingsMapper;
 import in.skdv.skdvinbackend.repository.SettingsRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -46,6 +49,9 @@ class SettingsControllerTest extends AbstractSkdvinTest {
 
     @Autowired
     private SettingsRepository settingsRepository;
+
+    @Autowired
+    private MongoTemplate mongoTemplate;
 
     @BeforeEach
     void setup() {
@@ -173,6 +179,84 @@ class SettingsControllerTest extends AbstractSkdvinTest {
                 .andExpect(jsonPath("$.success", is(true)))
                 .andExpect(jsonPath("$.payload.dropzone.name", is("Example DZ")))
                 .andExpect(jsonPath("$.payload.picAndVidEnabled", is(true)));
+    }
+
+    @Test
+    void testBookingSuccessUrl_SaveAndRead() throws Exception {
+        String url = "https://fsz-hassfurt.de/tandem-termin-buchen-dankeseite";
+        SettingsDTO settingsDTO = ModelMockHelper.createSettingsDto();
+        settingsDTO.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone().setBookingSuccessUrl(url);
+
+        mockMvc.perform(post("/api/settings")
+                        .header("Authorization", MockJwtDecoder.addHeader(CREATE_SETTINGS))
+                        .contentType(contentType)
+                        .content(json(settingsDTO)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.payload.languageSettings.de.dropzone.bookingSuccessUrl", is(url)));
+
+        mockMvc.perform(get("/api/settings")
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_SETTINGS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.languageSettings.de.dropzone.bookingSuccessUrl", is(url)));
+
+        mockMvc.perform(get("/api/settings/common")
+                        .header("Accept-Language", "de"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.dropzone.bookingSuccessUrl", is(url)));
+    }
+
+    @Test
+    void testBookingSuccessUrl_Update() throws Exception {
+        String url = "https://example.com/danke";
+        Settings settings = settingsRepository.save(ModelMockHelper.createSettings());
+        settings.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone().setBookingSuccessUrl(url);
+
+        mockMvc.perform(put("/api/settings/{id}", settings.getId())
+                        .header("Authorization", MockJwtDecoder.addHeader(UPDATE_SETTINGS))
+                        .contentType(contentType)
+                        .content(json(settings)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.languageSettings.de.dropzone.bookingSuccessUrl", is(url)));
+
+        mockMvc.perform(get("/api/settings/common")
+                        .header("Accept-Language", "de"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.dropzone.bookingSuccessUrl", is(url)));
+    }
+
+    @Test
+    void testBookingSuccessUrl_MissingInStoredDocument_DefaultsToEmpty() throws Exception {
+        Settings settings = ModelMockHelper.createSettings();
+        settings.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone()
+                .setBookingSuccessUrl("https://example.com/danke");
+        settings.getLanguageSettings().put(Locale.ENGLISH.getLanguage(), ModelMockHelper.createLanguageSettings());
+        settingsRepository.save(settings);
+        // simulate a document stored before the field existed
+        mongoTemplate.updateMulti(new Query(), new Update().unset("languageSettings.en.dropzone.bookingSuccessUrl"), Settings.class);
+
+        mockMvc.perform(get("/api/settings/common")
+                        .header("Accept-Language", "en-US"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.dropzone.bookingSuccessUrl", is("")));
+
+        mockMvc.perform(get("/api/settings")
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_SETTINGS)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.languageSettings.en.dropzone.bookingSuccessUrl", is("")))
+                .andExpect(jsonPath("$.payload.languageSettings.de.dropzone.bookingSuccessUrl", is("https://example.com/danke")));
+    }
+
+    @Test
+    void testBookingSuccessUrl_UnknownLanguageFallsBackToGerman() throws Exception {
+        Settings settings = ModelMockHelper.createSettings();
+        settings.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone()
+                .setBookingSuccessUrl("https://example.com/danke");
+        settingsRepository.save(settings);
+
+        mockMvc.perform(get("/api/settings/common")
+                        .header("Accept-Language", "en-US"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.dropzone.bookingSuccessUrl", is("https://example.com/danke")));
     }
 
     private String json(Object o) throws IOException {
