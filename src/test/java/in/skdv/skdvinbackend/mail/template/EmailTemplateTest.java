@@ -167,7 +167,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Please come to our manifest at the time of your reservation (10:00).<br/>" +
+                "<p>Please come to our manifest half an hour before the time of your reservation (10:00).<br/>" +
                 "Your booked times are just an indication, there is no guarantee to get in the air at the time ouf your booking. " +
                 "Please bring a few hours of your time.<br/>" +
                 "Please bring comfortable sportswear and make sure that we can reach you at your telephone number on the day of the jump.<br/>" +
@@ -206,7 +206,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +
@@ -246,7 +246,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +
@@ -391,7 +391,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Please come to our manifest at the time of your reservation (10:00).<br/>" +
+                "<p>Please come to our manifest half an hour before the time of your reservation (10:00).<br/>" +
                 "Your booked times are just an indication, there is no guarantee to get in the air at the time ouf your booking. " +
                 "Please bring a few hours of your time.<br/>" +
                 "Please bring comfortable sportswear and make sure that we can reach you at your telephone number on the day of the jump.<br/>" +
@@ -430,7 +430,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +
@@ -470,7 +470,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<ul>\n" +
                 "    <li>first0 last0 (01.01.1980)</li>\n" +
                 "</ul>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +
@@ -596,7 +596,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<p>Hello Max!</p>\n" +
                 "<p>Not long until your skydive at Example DZ.</p>\n" +
                 "<p><p>This is a additional hint</p><ul><li>Hint 1</li><li>Hint 2</li></ul></p>\n" +
-                "<p>Please come to our manifest at the time of your reservation (10:00).<br/>" +
+                "<p>Please come to our manifest half an hour before the time of your reservation (10:00).<br/>" +
                 "Your booked times are just an indication, there is no guarantee to get in the air at the time ouf your booking. " +
                 "Please bring a few hours of your time.<br/>" +
                 "Please bring comfortable sportswear and make sure that we can reach you at your telephone number on the day of the jump.<br/>" +
@@ -636,7 +636,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<p>Hallo Max!</p>\n" +
                 "<p>Bald ist es soweit: Dein Tandemsprung bei Example DZ.</p>\n" +
                 "<p><p>This is a additional hint</p><ul><li>Hint 1</li><li>Hint 2</li></ul></p>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +
@@ -677,7 +677,7 @@ class EmailTemplateTest extends AbstractSkdvinTest {
                 "<p>Hallo Max!</p>\n" +
                 "<p>Bald ist es soweit: Dein Tandemsprung bei Example DZ.</p>\n" +
                 "<p><p>This is a additional hint</p><ul><li>Hint 1</li><li>Hint 2</li></ul></p>\n" +
-                "<p>Melde dich zum gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
+                "<p>Melde dich eine halbe Stunde vor dem gebuchten Zeitpunkt (10:00 Uhr) einfach vor Ort bei uns am Manifest.<br/>" +
                 "Die angegebenen Zeiten sind lediglich Richtzeiten, es besteht keine Garantie zur gebuchten Uhrzeit in die Luft zu kommen. " +
                 "Bitte nehme dir ein paar Stunden Zeit.<br/>" +
                 "Bringe bitte bequeme Sportkleidung mit und achte darauf, " +

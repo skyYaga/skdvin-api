@@ -8,6 +8,8 @@ public class Dropzone {
     private String mobile = "";
     private String priceListUrl = "";
     private String transportationAgreementUrl = "";
+    /** Page the webapp redirects customers to after a booking. Empty means no redirect. */
+    private String bookingSuccessUrl = "";
 
     public String getName() {
         return name;
@@ -39,6 +41,14 @@ public class Dropzone {
 
     public void setTransportationAgreementUrl(String transportationAgreementUrl) {
         this.transportationAgreementUrl = transportationAgreementUrl;
+    }
+
+    public String getBookingSuccessUrl() {
+        return bookingSuccessUrl;
+    }
+
+    public void setBookingSuccessUrl(String bookingSuccessUrl) {
+        this.bookingSuccessUrl = bookingSuccessUrl;
     }
 
     public String getPhone() {
