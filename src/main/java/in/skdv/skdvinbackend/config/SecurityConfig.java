@@ -41,8 +41,11 @@ public class SecurityConfig {
                         .requestMatchers(GET, "/api/appointment/{appointmentId}/confirm/{token}").permitAll()
                         .requestMatchers(GET, "/api/settings/common").permitAll()
                         .requestMatchers("/docs/**").permitAll()
+                        .requestMatchers(GET, "/actuator/health").permitAll()
                         .anyRequest().authenticated())
-                .csrf(AbstractHttpConfigurer::disable)
+                // Stateless API: clients authenticate with a bearer token in the Authorization header,
+                // which browsers never attach on their own, and no session cookie exists. CSRF does not apply.
+                .csrf(AbstractHttpConfigurer::disable) // NOSONAR java:S4502, see above
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(getJwtAuthenticationConverter())));
         return http.build();

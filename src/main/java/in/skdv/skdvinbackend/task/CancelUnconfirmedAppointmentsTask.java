@@ -19,7 +19,7 @@ public class CancelUnconfirmedAppointmentsTask {
     private final IAppointmentService appointmentService;
     private final IEmailService emailService;
 
-    @Scheduled(fixedDelay = 1000 * 60 * 10, initialDelay = 1000 * 60) // every 10 minutes
+    @Scheduled(fixedRate = 1000 * 60 * 10, initialDelay = 1000 * 60) // every 10 minutes
     @ConditionalOnProperty(
             value = "app.scheduling.enable", havingValue = "true", matchIfMissing = true
     )
