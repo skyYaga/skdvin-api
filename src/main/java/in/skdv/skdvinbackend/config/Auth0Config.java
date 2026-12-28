@@ -1,9 +1,6 @@
 package in.skdv.skdvinbackend.config;
 
-import com.auth0.client.auth.AuthAPI;
-import com.auth0.client.mgmt.ManagementAPI;
-import com.auth0.net.client.Auth0HttpClient;
-import com.auth0.net.client.DefaultHttpClient;
+import com.auth0.client.mgmt.ManagementApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,8 +8,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class Auth0Config {
 
-    @Value("${auth0.management.domain}")
-    private String domain;
+    /**
+     * Management API base URL, defaults to https://{domain}/api/v2. The OAuth token endpoint is derived from it
+     * (same host, /oauth/token).
+     */
+    @Value("${auth0.management.url}")
+    private String url;
 
     @Value("${auth0.management.client-id}")
     private String clientId;
@@ -23,25 +24,20 @@ public class Auth0Config {
     @Value("${auth0.management.audience}")
     private String audience;
 
-    @Bean
-    public Auth0HttpClient auth0HttpClient() {
-        return DefaultHttpClient.newBuilder()
-                .withConnectTimeout(10)
-                .withReadTimeout(10)
-                .build();
-    }
+    @Value("${auth0.management.timeout-seconds:10}")
+    private int timeoutSeconds;
 
+    /**
+     * Uses the client credentials flow: the SDK fetches the Management API token on first use, caches it and
+     * renews it before it expires.
+     */
     @Bean
-    public AuthAPI authAPI(Auth0HttpClient auth0HttpClient) {
-        return AuthAPI.newBuilder(domain, clientId, clientSecret)
-                .withHttpClient(auth0HttpClient)
-                .build();
-    }
-
-    @Bean
-    public ManagementAPI managementAPI(Auth0HttpClient auth0HttpClient)  {
-        return ManagementAPI.newBuilder(domain, "dummy")
-                .withHttpClient(auth0HttpClient)
+    public ManagementApi managementApi() {
+        return ManagementApi.builder()
+                .url(url)
+                .clientCredentials(clientId, clientSecret)
+                .audience(audience)
+                .timeout(timeoutSeconds)
                 .build();
     }
 }

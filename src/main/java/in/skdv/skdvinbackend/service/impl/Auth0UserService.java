@@ -1,14 +1,17 @@
 package in.skdv.skdvinbackend.service.impl;
 
-import com.auth0.client.mgmt.ManagementAPI;
-import com.auth0.client.mgmt.filter.PageFilter;
-import com.auth0.client.mgmt.filter.RolesFilter;
-import com.auth0.client.mgmt.filter.UserFilter;
-import com.auth0.exception.Auth0Exception;
-import com.auth0.json.mgmt.roles.Role;
-import com.auth0.json.mgmt.roles.RolesPage;
-import com.auth0.json.mgmt.users.User;
-import com.auth0.json.mgmt.users.UsersPage;
+import com.auth0.client.mgmt.ManagementApi;
+import com.auth0.client.mgmt.core.ManagementException;
+import com.auth0.client.mgmt.core.OAuthTokenException;
+import com.auth0.client.mgmt.core.SyncPagingIterable;
+import com.auth0.client.mgmt.types.ListRolesRequestParameters;
+import com.auth0.client.mgmt.types.ListUsersOffsetPaginatedResponseContent;
+import com.auth0.client.mgmt.types.ListUsersRequestParameters;
+import com.auth0.client.mgmt.types.Role;
+import com.auth0.client.mgmt.types.UserResponseSchema;
+import com.auth0.client.mgmt.users.types.AssignUserRolesRequestContent;
+import com.auth0.client.mgmt.users.types.DeleteUserRolesRequestContent;
+import com.auth0.client.mgmt.users.types.ListUserRolesRequestParameters;
 import in.skdv.skdvinbackend.exception.AuthConnectionException;
 import in.skdv.skdvinbackend.model.common.user.UserListResult;
 import in.skdv.skdvinbackend.model.dto.RoleDTO;
@@ -20,25 +23,28 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class Auth0UserService implements IUserService {
 
-    private final ManagementAPI managementAPI;
+    private static final String ERROR_RETRIEVING_ROLES = "Error retrieving roles from auth0";
+
+    private final ManagementApi managementApi;
 
     @Override
     public UserListResult getUsers(int pageNumber, int amountPerPage) {
+        UserListResult userListResult = new UserListResult();
         try {
-            UserListResult userListResult = new UserListResult();
             retrieveUsers(userListResult, pageNumber, amountPerPage);
-            userListResult.getUsers().forEach(userDTO -> userDTO.setRoles(retrieveRoles(userDTO.getUserId())));
-            return userListResult;
-        } catch (Auth0Exception e) {
+        } catch (ManagementException | OAuthTokenException e) {
             log.error("Error retrieving users from auth0", e);
             throw new AuthConnectionException("Error retrieving users from auth0", e);
         }
+        userListResult.getUsers().forEach(userDTO -> userDTO.setRoles(retrieveRoles(userDTO.getUserId())));
+        return userListResult;
     }
 
     @Override
@@ -51,12 +57,14 @@ public class Auth0UserService implements IUserService {
 
         try {
             if (!roleIdsToAdd.isEmpty()) {
-                managementAPI.users().addRoles(user.getUserId(), roleIdsToAdd).execute();
+                managementApi.users().roles().assign(user.getUserId(),
+                        AssignUserRolesRequestContent.builder().roles(roleIdsToAdd).build());
             }
             if (!roleIdsToRemove.isEmpty()) {
-                managementAPI.users().removeRoles(user.getUserId(), roleIdsToRemove).execute();
+                managementApi.users().roles().delete(user.getUserId(),
+                        DeleteUserRolesRequestContent.builder().roles(roleIdsToRemove).build());
             }
-        } catch (Auth0Exception e) {
+        } catch (ManagementException | OAuthTokenException e) {
             log.error("Error updating roles from auth0", e);
             throw new AuthConnectionException("Error updating roles from auth0", e);
         }
@@ -65,19 +73,12 @@ public class Auth0UserService implements IUserService {
     @Override
     public List<RoleDTO> getRoles() {
         try {
-            RolesPage list = managementAPI.roles().list(new RolesFilter()).execute().getBody();
-            List<Role> roleList = list.getItems();
-
-            List<RoleDTO> returnList = new ArrayList<>();
-            roleList.forEach(role -> {
-                RoleDTO roleDTO = new RoleDTO(role.getId(), role.getName());
-                returnList.add(roleDTO);
-            });
-
-            return returnList;
-        } catch (Auth0Exception e) {
-            log.error("Error retrieving roles from auth0", e); //NOSONAR would be confusing to have it as constant
-            throw new AuthConnectionException("Error retrieving roles from auth0", e); //NOSONAR would be confusing to have it as constant
+            // first page only (Auth0 default page size), like before
+            List<Role> roles = managementApi.roles().list(ListRolesRequestParameters.builder().build()).getItems();
+            return toRoleDTOs(roles);
+        } catch (ManagementException | OAuthTokenException e) {
+            log.error(ERROR_RETRIEVING_ROLES, e);
+            throw new AuthConnectionException(ERROR_RETRIEVING_ROLES, e);
         }
     }
 
@@ -93,28 +94,41 @@ public class Auth0UserService implements IUserService {
         return rolesToRemove.stream().map(RoleDTO::getId).toList();
     }
 
-    private void retrieveUsers(UserListResult returnList, int pageNumber, int amountPerPage) throws Auth0Exception {
-        UserFilter userFilter = new UserFilter().withPage(pageNumber, amountPerPage).withTotals(true);
-        UsersPage list = managementAPI.users().list(userFilter).execute().getBody();
-        List<User> userList = list.getItems();
+    private void retrieveUsers(UserListResult returnList, int pageNumber, int amountPerPage) {
+        ListUsersRequestParameters request = ListUsersRequestParameters.builder()
+                .page(pageNumber)
+                .perPage(amountPerPage)
+                .includeTotals(true)
+                .build();
+        // getItems() returns only the requested page; iterating the SyncPagingIterable would fetch all pages
+        SyncPagingIterable<UserResponseSchema> page = managementApi.users().list(request);
 
-        returnList.setStart(list.getStart());
-        returnList.setTotal(list.getTotal());
-        userList.forEach(user -> {
+        Optional<ListUsersOffsetPaginatedResponseContent> response = page.getResponse();
+        returnList.setStart(response.flatMap(ListUsersOffsetPaginatedResponseContent::getStart).orElse(0d).intValue());
+        returnList.setTotal(response.flatMap(ListUsersOffsetPaginatedResponseContent::getTotal).orElse(0d).intValue());
+        page.getItems().forEach(user -> {
             UserDTO userDTO = new UserDTO();
-            userDTO.setUserId(user.getId());
-            userDTO.setEmail(user.getEmail());
+            userDTO.setUserId(user.getUserId().orElse(null));
+            userDTO.setEmail(user.getEmail().orElse(null));
             returnList.getUsers().add(userDTO);
         });
     }
 
     private List<RoleDTO> retrieveRoles(String userId) {
         try {
-            RolesPage rolesPage = managementAPI.users().listRoles(userId, new PageFilter()).execute().getBody();
-            return rolesPage.getItems().stream().map(role -> new RoleDTO(role.getId(), role.getName())).toList();
-        } catch (Auth0Exception e) {
-            log.error("Error retrieving roles from auth0", e); //NOSONAR would be confusing to have it as constant
-            throw new AuthConnectionException("Error retrieving roles from auth0", e); //NOSONAR would be confusing to have it as constant
+            List<Role> roles = managementApi.users().roles()
+                    .list(userId, ListUserRolesRequestParameters.builder().build())
+                    .getItems();
+            return toRoleDTOs(roles);
+        } catch (ManagementException | OAuthTokenException e) {
+            log.error(ERROR_RETRIEVING_ROLES, e);
+            throw new AuthConnectionException(ERROR_RETRIEVING_ROLES, e);
         }
+    }
+
+    private static List<RoleDTO> toRoleDTOs(List<Role> roles) {
+        return roles.stream()
+                .map(role -> new RoleDTO(role.getId().orElse(null), role.getName().orElse(null)))
+                .toList();
     }
 }
