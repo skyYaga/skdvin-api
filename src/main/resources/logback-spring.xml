@@ -6,7 +6,10 @@
 
     <!-- Sentry appender if not on localdev -->
     <springProfile name="!localdev">
-        <appender name="SENTRY" class="io.sentry.logback.SentryAppender"/>
+        <appender name="SENTRY" class="io.sentry.logback.SentryAppender">
+            <!-- Sentry Logs (sentry.logs.enabled); errors still become Sentry issues -->
+            <minimumLevel>INFO</minimumLevel>
+        </appender>
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
             <appender-ref ref="SENTRY"/>

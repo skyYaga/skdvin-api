@@ -41,6 +41,7 @@ public class SecurityConfig {
                         .requestMatchers(GET, "/api/appointment/{appointmentId}/confirm/{token}").permitAll()
                         .requestMatchers(GET, "/api/settings/common").permitAll()
                         .requestMatchers("/docs/**").permitAll()
+                        .requestMatchers(GET, "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 .csrf(AbstractHttpConfigurer::disable)
                 .oauth2ResourceServer(oauth2 -> oauth2
