@@ -1,29 +1,18 @@
 package in.skdv.skdvinbackend.service.impl;
 
-import com.auth0.net.client.Auth0HttpClient;
-import com.auth0.net.client.DefaultHttpClient;
+import com.auth0.client.mgmt.ManagementApi;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
+import in.skdv.skdvinbackend.exception.AuthConnectionException;
 import in.skdv.skdvinbackend.model.common.user.UserListResult;
 import in.skdv.skdvinbackend.model.dto.RoleDTO;
 import in.skdv.skdvinbackend.model.dto.UserDTO;
-import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManager;
-import javax.net.ssl.X509TrustManager;
-import java.security.KeyManagementException;
-import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -33,23 +22,22 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 
-@SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"spring.main.allow-bean-definition-overriding=true"}
-)
-@Import(Auth0UserServiceTest.Auth0TestConfiguration.class)
+@SpringBootTest
 class Auth0UserServiceTest extends AbstractSkdvinTest {
+
+    private static final String AUTH0_ERROR = """
+            {"statusCode":403,"error":"Forbidden","message":"Insufficient scope","errorCode":"insufficient_scope"}""";
 
     @Autowired
     private Auth0UserService auth0UserService;
 
+    @Value("${auth0.management.url}")
+    private String managementUrl;
+
     @BeforeEach
     void setupStubs() {
         WireMock.reset();
-        stubFor(any(urlEqualTo("/oauth/token"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile("token.json")));
+        initTokenStub();
     }
 
     @Test
@@ -65,29 +53,34 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
 
         // Assert
         assertNotNull(users);
+        assertEquals(0, userListResult.getStart());
+        assertEquals(2, userListResult.getTotal());
         assertEquals(2, users.size());
         assertEquals("1", users.get(0).getUserId());
         assertEquals("foo@bar.com", users.get(0).getEmail());
         assertEquals(2, users.get(0).getRoles().size());
+        assertEquals(new RoleDTO("3", "ROLE_TANDEMMASTER"), users.get(0).getRoles().get(0));
         assertEquals("2", users.get(1).getUserId());
         assertEquals("baz@bar.com", users.get(1).getEmail());
         assertEquals(1, users.get(1).getRoles().size());
-    }
 
+        // only the requested page is fetched, with totals, using the client credentials token
+        verify(1, getRequestedFor(urlPathEqualTo("/api/v2/users"))
+                .withQueryParam("page", equalTo("0"))
+                .withQueryParam("per_page", equalTo("5"))
+                .withQueryParam("include_totals", equalTo("true"))
+                .withHeader("Authorization", equalTo("Bearer foo")));
+    }
 
     @Test
     void testGetUsers_ExceptionRetrievingRoles() {
         // Arrange
         initUsersStub();
-        stubFor(any(urlPathEqualTo("/api/v2/roles"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile("roles.json")
-                        .withFixedDelay(1000)
-                ));
+        stubFor(get(urlPathEqualTo("/api/v2/users/1/roles"))
+                .willReturn(forbidden()));
 
         // Act
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> auth0UserService.getUsers(0, 5));
+        AuthConnectionException exception = assertThrows(AuthConnectionException.class, () -> auth0UserService.getUsers(0, 5));
 
         // Assert
         assertEquals("Error retrieving roles from auth0", exception.getMessage());
@@ -96,15 +89,11 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
     @Test
     void testGetUsers_ExceptionRetrievingUsers() {
         // Arrange
-        stubFor(any(urlPathEqualTo("/api/v2/users"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile("users.json")
-                        .withFixedDelay(1000)
-                ));
+        stubFor(get(urlPathEqualTo("/api/v2/users"))
+                .willReturn(forbidden()));
 
         // Act
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> auth0UserService.getUsers(0, 5));
+        AuthConnectionException exception = assertThrows(AuthConnectionException.class, () -> auth0UserService.getUsers(0, 5));
 
         // Assert
         assertEquals("Error retrieving users from auth0", exception.getMessage());
@@ -112,12 +101,12 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateUser() {
-        // Arrange
+        // Arrange: user 1 has roles 3 (TANDEMMASTER) and 4 (VIDEOFLYER)
         initUser1Stub();
         UserDTO newDTO = new UserDTO("1", "foo@example.com",
                 new ArrayList<>(Arrays.asList(
-                        new RoleDTO("2", "VIDEOFLYER"),
-                        new RoleDTO("3", "MANIFEST"))
+                        new RoleDTO("3", "ROLE_TANDEMMASTER"),
+                        new RoleDTO("2", "ROLE_MODERATOR"))
                 )
         );
 
@@ -125,7 +114,10 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         auth0UserService.updateUser(newDTO);
 
         // Assert
-        verify(postRequestedFor(urlEqualTo("/api/v2/users/1/roles")));
+        verify(postRequestedFor(urlEqualTo("/api/v2/users/1/roles"))
+                .withRequestBody(equalToJson("{\"roles\":[\"2\"]}")));
+        verify(deleteRequestedFor(urlEqualTo("/api/v2/users/1/roles"))
+                .withRequestBody(equalToJson("{\"roles\":[\"4\"]}")));
     }
 
     @Test
@@ -144,6 +136,7 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
 
         // Assert
         verify(0, postRequestedFor(urlEqualTo("/api/v2/users/1/roles")));
+        verify(0, deleteRequestedFor(urlEqualTo("/api/v2/users/1/roles")));
     }
 
 
@@ -152,11 +145,7 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         // Arrange
         initUser1Stub();
         stubFor(post(urlPathEqualTo("/api/v2/users/1/roles"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile("user1.json")
-                        .withFixedDelay(1000)
-                ));
+                .willReturn(forbidden()));
         UserDTO newDTO = new UserDTO("1", "foo@example.com",
                 new ArrayList<>(Arrays.asList(
                         new RoleDTO("2", "VIDEOFLYER"),
@@ -165,7 +154,7 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         );
 
         // Act
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> auth0UserService.updateUser(newDTO));
+        AuthConnectionException exception = assertThrows(AuthConnectionException.class, () -> auth0UserService.updateUser(newDTO));
 
         // Assert
         assertEquals("Error updating roles from auth0", exception.getMessage());
@@ -222,89 +211,106 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         assertEquals("ROLE_MODERATOR", roles.get(1).getName());
     }
 
-
     @Test
     void testGetRoles_ExceptionRetrievingRoles() {
         // Arrange
-        // Arrange
         stubFor(get(urlPathEqualTo("/api/v2/roles"))
-                .willReturn(aResponse()
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile("roles.json")
-                        .withFixedDelay(1000)
-                ));
+                .willReturn(forbidden()));
 
         // Act
-        RuntimeException exception = assertThrows(RuntimeException.class, () -> auth0UserService.getRoles());
+        AuthConnectionException exception = assertThrows(AuthConnectionException.class, () -> auth0UserService.getRoles());
 
         // Assert
         assertEquals("Error retrieving roles from auth0", exception.getMessage());
     }
 
+    @Test
+    void testTokenIsRequestedWithClientCredentials() {
+        // Arrange: fresh client, the shared bean may already have cached its token
+        Auth0UserService service = new Auth0UserService(newManagementApi());
+        initRolesStub();
+
+        // Act
+        service.getRoles();
+        service.getRoles();
+
+        // Assert: token fetched once with the configured credentials and audience, then reused
+        verify(1, postRequestedFor(urlEqualTo("/oauth/token"))
+                .withRequestBody(matchingJsonPath("$.grant_type", equalTo("client_credentials")))
+                .withRequestBody(matchingJsonPath("$.client_id", equalTo("foo")))
+                .withRequestBody(matchingJsonPath("$.client_secret", equalTo("foo")))
+                .withRequestBody(matchingJsonPath("$.audience", equalTo("https://localhost/api/v2/"))));
+        verify(2, getRequestedFor(urlPathEqualTo("/api/v2/roles"))
+                .withHeader("Authorization", equalTo("Bearer foo")));
+    }
+
+    @Test
+    void testTokenRequestFails() {
+        // Arrange: fresh client, the shared bean may already have cached its token
+        Auth0UserService service = new Auth0UserService(newManagementApi());
+        stubFor(post(urlEqualTo("/oauth/token"))
+                .willReturn(unauthorized()));
+        initRolesStub();
+
+        // Act
+        AuthConnectionException exception = assertThrows(AuthConnectionException.class, service::getRoles);
+
+        // Assert
+        assertEquals("Error retrieving roles from auth0", exception.getMessage());
+        verify(0, getRequestedFor(urlPathEqualTo("/api/v2/roles")));
+    }
+
+    private ManagementApi newManagementApi() {
+        return ManagementApi.builder()
+                .url(managementUrl)
+                .clientCredentials("foo", "foo")
+                .audience("https://localhost/api/v2/")
+                .build();
+    }
+
+    private static com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder forbidden() {
+        return aResponse()
+                .withStatus(403)
+                .withHeader("Content-Type", "application/json")
+                .withBody(AUTH0_ERROR);
+    }
+
+    private static void initTokenStub() {
+        stubFor(post(urlEqualTo("/oauth/token"))
+                .willReturn(aResponse()
+                        .withHeader("Content-Type", "application/json")
+                        .withBodyFile("token.json")));
+    }
+
     private static void initUser2Stub() {
-        stubFor(any(urlPathEqualTo("/api/v2/users/2/roles"))
+        stubFor(get(urlPathEqualTo("/api/v2/users/2/roles"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBodyFile("user2.json")));
     }
 
     private static void initUser1Stub() {
-        stubFor(any(urlPathEqualTo("/api/v2/users/1/roles"))
+        stubFor(get(urlPathEqualTo("/api/v2/users/1/roles"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBodyFile("user1.json")));
+        stubFor(post(urlPathEqualTo("/api/v2/users/1/roles"))
+                .willReturn(aResponse().withStatus(204)));
+        stubFor(delete(urlPathEqualTo("/api/v2/users/1/roles"))
+                .willReturn(aResponse().withStatus(204)));
     }
 
     private static void initRolesStub() {
-        stubFor(any(urlPathEqualTo("/api/v2/roles"))
+        stubFor(get(urlPathEqualTo("/api/v2/roles"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBodyFile("roles.json")));
     }
 
     private static void initUsersStub() {
-        stubFor(any(urlPathEqualTo("/api/v2/users"))
+        stubFor(get(urlPathEqualTo("/api/v2/users"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBodyFile("users.json")));
-    }
-
-    @TestConfiguration
-    static class Auth0TestConfiguration {
-
-        @Bean
-        @Primary
-        public Auth0HttpClient auth0HttpClient() throws NoSuchAlgorithmException, KeyManagementException {
-            DefaultHttpClient auth0HttpClient = DefaultHttpClient.newBuilder().build();
-
-            // Disable SSL validation (not recommended for production)
-            TrustManager[] trustAllCerts = new TrustManager[]{
-                    new X509TrustManager() {
-                        @Override
-                        public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String authType) {
-                        }
-
-                        @Override
-                        public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String authType) {
-                        }
-
-                        @Override
-                        public java.security.cert.X509Certificate[] getAcceptedIssuers() {
-                            return new java.security.cert.X509Certificate[]{};
-                        }
-                    }
-            };
-            SSLContext sslContext = SSLContext.getInstance("SSL");
-            sslContext.init(null, trustAllCerts, new java.security.SecureRandom());
-
-            OkHttpClient okHttpClient = new OkHttpClient.Builder()
-                    .sslSocketFactory(sslContext.getSocketFactory(), (X509TrustManager) trustAllCerts[0])
-                    .hostnameVerifier((hostname, session) -> true)
-                    .connectTimeout(Duration.ofMillis(500))
-                    .readTimeout(Duration.ofMillis(500))
-                    .build();
-            ReflectionTestUtils.setField(auth0HttpClient, "client", okHttpClient);
-            return auth0HttpClient;
-        }
     }
 }
