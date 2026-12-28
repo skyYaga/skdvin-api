@@ -56,11 +56,14 @@ sentry:
   # send log lines (INFO and up, see logback-spring.xml) to Sentry Logs
   logs:
     enabled: true
-  # Sentry Crons: one monitor per @Scheduled method, its config derived from fixedRate
+  # Sentry Crons: one monitor per @Scheduled method, its config derived from fixedRate.
+  # The free plan has a single monitor: CancelUnconfirmedAppointmentsTask (every 10 min) is the one
+  # kept, and since all tasks share one scheduler thread it also alerts when scheduling stalls as a whole.
   monitor-scheduled-tasks: true
   exclude-scheduled-tasks:
     # runs every 10 s, below Crons' 1-minute resolution; failed mails are reported as Sentry errors
     - MailScheduler.send
+    - SendAppointmentReminderTask.sendReminder
   cron:
     default-checkin-margin: 5 # minutes
     default-max-runtime: 10 # minutes

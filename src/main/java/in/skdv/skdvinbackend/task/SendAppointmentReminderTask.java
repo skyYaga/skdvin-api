@@ -21,7 +21,7 @@ public class SendAppointmentReminderTask {
     private final IAppointmentService appointmentService;
     private final IEmailService emailService;
 
-    @Scheduled(fixedRate = 1000 * 60 * 30, initialDelay = 1000 * 60) // every 30 minutes
+    @Scheduled(fixedDelay = 1000 * 60 * 30, initialDelay = 1000 * 60) // every 30 minutes
     @ConditionalOnProperty(
             value = "app.scheduling.enable", havingValue = "true", matchIfMissing = true
     )
