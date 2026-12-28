@@ -1,6 +1,6 @@
 package in.skdv.skdvinbackend.controller.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
@@ -20,7 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -139,6 +139,20 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success", is(true)))
                 .andExpect(jsonPath("$.payload.customer.firstName", is("Max")));
+    }
+
+    @Test
+    void testAddAppointment_NullForPrimitiveFieldIsAccepted() throws Exception {
+        String appointmentJson = json(ModelMockHelper.createAppointmentDto())
+                .replaceFirst("\"handcam\":0", "\"handcam\":null");
+
+        mockMvc.perform(post("/api/appointment")
+                .header("Accept-Language", "en-US")
+                .contentType(contentType)
+                .content(appointmentJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.payload.handcam", is(0)));
     }
 
     @Test

@@ -9,9 +9,10 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ${AUTH0_ISSUER:}
+  mongodb:
+    uri: ${DB_URI:mongodb://localhost:27017/test?replicaSet=rs0}
   data:
     mongodb:
-      uri: ${DB_URI:mongodb://localhost:27017/test?replicaSet=rs0}
       auto-index-creation: true
   mail:
     default-encoding: UTF-8
@@ -27,8 +28,12 @@ spring:
             enable: true
     protocol: smtp
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
+    deserialization:
+      # keep Jackson 2 behaviour: null for primitive fields becomes the default value
+      fail-on-null-for-primitives: false
 
 auth0:
   audience: ${AUTH0_AUDIENCE:}
@@ -54,7 +59,3 @@ springdoc:
     path: /docs/swagger-ui.html
     docExpansion: none
     tagsSorter: alpha
-
-mongock:
-  migration-scan-package:
-    - in.skdv.skdvinbackend.migration
