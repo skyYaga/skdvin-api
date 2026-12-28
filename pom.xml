@@ -34,7 +34,7 @@
         <sentry.version>8.69.1</sentry.version>
         <wiremock-spring-boot.version>4.4.7</wiremock-spring-boot.version>
         <springdoc.version>3.3.1</springdoc.version>
-        <jacoco.version>0.8.15</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
         <!-- extended by jacoco in the coverage profile -->
