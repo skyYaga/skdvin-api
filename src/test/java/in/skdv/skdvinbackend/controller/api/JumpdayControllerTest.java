@@ -8,6 +8,7 @@ import in.skdv.skdvinbackend.model.dto.JumpdayDTO;
 import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
 import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
 import in.skdv.skdvinbackend.model.entity.Appointment;
+import in.skdv.skdvinbackend.model.entity.Assignment;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
 import in.skdv.skdvinbackend.model.entity.Tandemmaster;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
@@ -30,13 +31,19 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import static in.skdv.skdvinbackend.config.Authorities.*;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -536,5 +543,217 @@ class JumpdayControllerTest extends AbstractSkdvinTest {
 
     private String json(Object o) throws IOException {
         return objectMapper.writeValueAsString(o);
+    }
+
+    // --- read-only overview for tandem masters and video flyers ---
+
+    private Jumpday saveOverviewJumpday() {
+        Tandemmaster tandemmaster = ModelMockHelper.createTandemmaster("Stefan", "Tandem");
+        tandemmaster.setEmail("stefan@example.com");
+        tandemmaster.setTel("0151111");
+        tandemmaster.setHandcam(true);
+        tandemmaster = tandemmasterRepository.save(tandemmaster);
+        Tandemmaster unassignedTandemmaster = tandemmasterRepository.save(ModelMockHelper.createTandemmaster("Udo", "Unassigned"));
+
+        Videoflyer videoflyer = ModelMockHelper.createVideoflyer("Vera", "Video");
+        videoflyer.setEmail("vera@example.com");
+        videoflyer.setTel("0152222");
+        videoflyer = videoflyerRepository.save(videoflyer);
+
+        Jumpday jumpday = ModelMockHelper.createJumpday();
+        Assignment<Tandemmaster> unassigned = ModelMockHelper.createAssignment(unassignedTandemmaster);
+        unassigned.setAssigned(false);
+        jumpday.setTandemmaster(new ArrayList<>(List.of(ModelMockHelper.createAssignment(tandemmaster), unassigned)));
+        Assignment<Videoflyer> videoflyerAssignment = ModelMockHelper.createAssignment(videoflyer);
+        videoflyerAssignment.setAllday(false);
+        videoflyerAssignment.setFrom(java.time.LocalTime.of(10, 0));
+        videoflyerAssignment.setTo(java.time.LocalTime.of(14, 0));
+        jumpday.setVideoflyer(new ArrayList<>(List.of(videoflyerAssignment)));
+        jumpdayService.saveJumpday(jumpday);
+
+        // 1 tandem / 1 picOrVid and 2 tandem / 0 picOrVid at 10:00
+        appointmentService.saveAppointment(ModelMockHelper.createSingleAppointment());
+        appointmentService.saveAppointment(ModelMockHelper.createSecondAppointment());
+        return jumpday;
+    }
+
+    @Test
+    void testGetOverviewByDate() throws Exception {
+        Jumpday jumpday = saveOverviewJumpday();
+
+        mockMvc.perform(get("/api/jumpday/overview/{date}", jumpday.getDate().toString())
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.payload.date", is(jumpday.getDate().toString())))
+                .andExpect(jsonPath("$.payload.jumping", is(true)))
+                .andExpect(jsonPath("$.payload.freeTimes", is(false)))
+                .andExpect(jsonPath("$.payload.slots", hasSize(2)))
+                .andExpect(jsonPath("$.payload.slots[0].time", is("10:00")))
+                .andExpect(jsonPath("$.payload.slots[0].tandemTotal", is(4)))
+                .andExpect(jsonPath("$.payload.slots[0].tandemBooked", is(3)))
+                .andExpect(jsonPath("$.payload.slots[0].tandemAvailable", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].picOrVidTotal", is(2)))
+                .andExpect(jsonPath("$.payload.slots[0].picOrVidBooked", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].picOrVidAvailable", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].picAndVidTotal", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].picAndVidBooked", is(0)))
+                .andExpect(jsonPath("$.payload.slots[0].picAndVidAvailable", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].handcamTotal", is(1)))
+                .andExpect(jsonPath("$.payload.slots[0].handcamBooked", is(0)))
+                .andExpect(jsonPath("$.payload.slots[0].handcamAvailable", is(1)))
+                .andExpect(jsonPath("$.payload.slots[1].time", is("11:30")))
+                .andExpect(jsonPath("$.payload.slots[1].tandemBooked", is(0)))
+                .andExpect(jsonPath("$.payload.slots[1].tandemAvailable", is(4)))
+                .andExpect(jsonPath("$.payload.tandemmaster", hasSize(1)))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].assigned", is(true)))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].allday", is(true)))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].note", is("Example Note")))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].from", nullValue()))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].flyer.firstName", is("Stefan")))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].flyer.lastName", is("Tandem")))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].flyer.handcam", is(true)))
+                .andExpect(jsonPath("$.payload.tandemmaster[0].flyer.id", not(nullValue())))
+                .andExpect(jsonPath("$.payload.videoflyer", hasSize(1)))
+                .andExpect(jsonPath("$.payload.videoflyer[0].allday", is(false)))
+                .andExpect(jsonPath("$.payload.videoflyer[0].from", is("10:00")))
+                .andExpect(jsonPath("$.payload.videoflyer[0].to", is("14:00")))
+                .andExpect(jsonPath("$.payload.videoflyer[0].flyer.firstName", is("Vera")))
+                .andExpect(jsonPath("$.payload.videoflyer[0].flyer.lastName", is("Video")));
+    }
+
+    @Test
+    void testGetOverview_ContainsNoPersonalData() throws Exception {
+        Jumpday jumpday = saveOverviewJumpday();
+
+        for (String url : List.of("/api/jumpday/overview/" + jumpday.getDate(), "/api/jumpday/overview")) {
+            mockMvc.perform(get(url)
+                            .header("Authorization", MockJwtDecoder.addHeader(VIDEOFLYER)))
+                    .andExpect(status().isOk())
+                    // customer data
+                    .andExpect(content().string(not(containsString("appointments"))))
+                    .andExpect(content().string(not(containsString("customer"))))
+                    .andExpect(content().string(not(containsString("Mustermann"))))
+                    .andExpect(content().string(not(containsString("Jane"))))
+                    .andExpect(content().string(not(containsString("max@example.com"))))
+                    .andExpect(content().string(not(containsString("jane@example.com"))))
+                    .andExpect(content().string(not(containsString("0987654"))))
+                    .andExpect(content().string(not(containsString("Foo City"))))
+                    // flyer contact data
+                    .andExpect(content().string(not(containsString("\"email\""))))
+                    .andExpect(content().string(not(containsString("\"tel\""))))
+                    .andExpect(content().string(not(containsString("\"favorite\""))))
+                    .andExpect(content().string(not(containsString("stefan@example.com"))))
+                    .andExpect(content().string(not(containsString("0151111"))))
+                    // unassigned flyers
+                    .andExpect(content().string(not(containsString("Unassigned"))));
+        }
+    }
+
+    @Test
+    void testGetOverview_AllowedAuthorities() throws Exception {
+        Jumpday jumpday = jumpdayService.saveJumpday(ModelMockHelper.createJumpday());
+
+        for (String authority : List.of(TANDEMMASTER, VIDEOFLYER, READ_JUMPDAYS)) {
+            mockMvc.perform(get("/api/jumpday/overview/{date}", jumpday.getDate().toString())
+                            .header("Authorization", MockJwtDecoder.addHeader(authority)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload.date", is(jumpday.getDate().toString())));
+            mockMvc.perform(get("/api/jumpday/overview")
+                            .header("Authorization", MockJwtDecoder.addHeader(authority)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.payload", hasSize(1)));
+        }
+    }
+
+    @Test
+    void testGetOverview_Forbidden() throws Exception {
+        mockMvc.perform(get("/api/jumpday/overview")
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_SETTINGS)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/jumpday/overview/{date}", LocalDate.now().toString())
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_SETTINGS)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void testGetOverview_Unauthorized() throws Exception {
+        mockMvc.perform(get("/api/jumpday/overview"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/jumpday/overview/{date}", LocalDate.now().toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void testGetOverviewByMonth() throws Exception {
+        Jumpday result = jumpdayService.saveJumpday(ModelMockHelper.createJumpday());
+        jumpdayService.saveJumpday(ModelMockHelper.createJumpday(LocalDate.now().plusMonths(1)));
+        jumpdayService.saveJumpday(ModelMockHelper.createJumpday(LocalDate.now().minusMonths(1)));
+
+        String formattedYearMonth = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"));
+
+        mockMvc.perform(get("/api/jumpday/overview")
+                        .queryParam("month", formattedYearMonth)
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.payload", hasSize(1)))
+                .andExpect(jsonPath("$.payload[0].date", is(result.getDate().toString())));
+
+        mockMvc.perform(get("/api/jumpday/overview")
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload", hasSize(3)));
+    }
+
+    @Test
+    void testGetOverview_NoResult() throws Exception {
+        mockMvc.perform(get("/api/jumpday/overview")
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.payload", hasSize(0)));
+    }
+
+    @Test
+    void testGetOverviewByDate_NotFound() throws Exception {
+        mockMvc.perform(get("/api/jumpday/overview/{date}", LocalDate.now().toString())
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER))
+                        .header("Accept-Language", "en-US"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success", is(false)))
+                .andExpect(jsonPath("$.message", is("Jumpday not found")));
+    }
+
+    @Test
+    void testGetOverview_InvalidPattern() throws Exception {
+        mockMvc.perform(get("/api/jumpday/overview")
+                        .queryParam("month", "2027-5")
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)));
+        mockMvc.perform(get("/api/jumpday/overview/{date}", "15.05.2027")
+                        .header("Authorization", MockJwtDecoder.addHeader(TANDEMMASTER)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success", is(false)));
+    }
+
+    @Test
+    void testGetJumpday_InvalidPattern() throws Exception {
+        mockMvc.perform(get("/api/jumpday")
+                        .queryParam("month", "2027-5")
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_JUMPDAYS)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/jumpday/{date}", "15.05.2027")
+                        .header("Authorization", MockJwtDecoder.addHeader(READ_JUMPDAYS)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testOpenApiDocsListOverviewEndpoints() throws Exception {
+        mockMvc.perform(get("/docs/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/jumpday/overview'].get", not(nullValue())))
+                .andExpect(jsonPath("$.paths['/api/jumpday/overview/{jumpdayDate}'].get", not(nullValue())));
     }
 }

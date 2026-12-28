@@ -1,6 +1,7 @@
 package in.skdv.skdvinbackend.controller.api;
 
 import in.skdv.skdvinbackend.model.dto.JumpdayDTO;
+import in.skdv.skdvinbackend.model.dto.JumpdayOverviewDTO;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
 import in.skdv.skdvinbackend.model.mapper.JumpdayMapper;
 import in.skdv.skdvinbackend.service.IJumpdayService;
@@ -29,6 +30,8 @@ public class JumpdayController {
 
     private static final String YEAR_MONTH_PATTERN = "^[0-9]{4}-[0-9]{2}$";
     private static final String DATE_PATTERN = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
+    private static final String OVERVIEW_AUTHORITIES =
+            "hasAuthority('SCOPE_tandemmaster') or hasAuthority('SCOPE_videoflyer') or hasAuthority('SCOPE_read:jumpdays')";
 
     private final IJumpdayService jumpdayService;
     private final JumpdayMapper jumpdayMapper;
@@ -52,6 +55,30 @@ public class JumpdayController {
         log.info("Reading jumpday {}", jumpdayDate);
         Jumpday jumpday = jumpdayService.findJumpday(LocalDate.parse(jumpdayDate));
         return new GenericResult<>(true, jumpdayMapper.toDto(jumpday));
+    }
+
+    /**
+     * Read-only jumpday overview for weekend planning. Contains slot capacities and
+     * assigned crew names, but no customer data and no crew contact data.
+     */
+    @GetMapping("/overview")
+    @PreAuthorize(OVERVIEW_AUTHORITIES)
+    public GenericResult<List<JumpdayOverviewDTO>> readJumpdaysOverview(
+            @RequestParam(required = false) @Pattern(regexp = YEAR_MONTH_PATTERN) String month) {
+        log.info("Reading jumpday overview");
+        if (month != null) {
+            List<Jumpday> jumpdaysByMonth = jumpdayService.findJumpdaysByMonth(YearMonth.parse(month));
+            return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpdaysByMonth));
+        }
+        return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpdayService.findJumpdays()));
+    }
+
+    @GetMapping(value = "/overview/{jumpdayDate}")
+    @PreAuthorize(OVERVIEW_AUTHORITIES)
+    public GenericResult<JumpdayOverviewDTO> readJumpdayOverview(@PathVariable @Pattern(regexp = DATE_PATTERN) String jumpdayDate) {
+        log.info("Reading jumpday overview {}", jumpdayDate);
+        Jumpday jumpday = jumpdayService.findJumpday(LocalDate.parse(jumpdayDate));
+        return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpday));
     }
 
     @PostMapping

@@ -2,6 +2,11 @@ package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.model.dto.AssignmentDTO;
 import in.skdv.skdvinbackend.model.dto.JumpdayDTO;
+import in.skdv.skdvinbackend.model.dto.JumpdayOverviewDTO;
+import in.skdv.skdvinbackend.model.dto.SlotOverviewDTO;
+import in.skdv.skdvinbackend.model.entity.Assignment;
+import in.skdv.skdvinbackend.model.entity.Tandemmaster;
+import in.skdv.skdvinbackend.model.entity.Videoflyer;
 import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
 import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
@@ -87,5 +92,77 @@ class JumpdayMapperTest {
         assertTrue(jumpdayDTO.getVideoflyer().get(0).getFlyer() instanceof VideoflyerDTO);
         assertEquals(jumpday.getTandemmaster().size(), jumpdayDTO.getTandemmaster().size());
         assertEquals(jumpday.getVideoflyer().size(), jumpdayDTO.getVideoflyer().size());
+    }
+
+    @Test
+    void toOverviewDto() {
+        Jumpday jumpday = createJumpday();
+        jumpday.getSlots().get(0).getAppointments().add(createSingleAppointment());
+        jumpday.getSlots().get(0).getAppointments().add(createSecondAppointment());
+
+        Tandemmaster tandemmaster = createTandemmaster("Stefan", "Tandem");
+        tandemmaster.setId("tm1");
+        tandemmaster.setEmail("stefan@example.com");
+        tandemmaster.setHandcam(true);
+        Assignment<Tandemmaster> unassigned = createAssignment(createTandemmaster("Udo", "Unassigned"));
+        unassigned.setAssigned(false);
+        Assignment<Tandemmaster> withoutFlyer = createAssignment((Tandemmaster) null);
+        jumpday.setTandemmaster(new ArrayList<>(Arrays.asList(createAssignment(tandemmaster), unassigned, withoutFlyer, null)));
+
+        Videoflyer videoflyer = createVideoflyer("Vera", "Video");
+        videoflyer.setId("vf1");
+        jumpday.setVideoflyer(new ArrayList<>(List.of(createAssignment(videoflyer))));
+
+        JumpdayOverviewDTO dto = mapper.toOverviewDto(jumpday);
+
+        assertEquals(jumpday.getDate(), dto.getDate());
+        assertEquals(jumpday.isJumping(), dto.isJumping());
+        assertEquals(jumpday.isFreeTimes(), dto.isFreeTimes());
+        assertEquals(2, dto.getSlots().size());
+        SlotOverviewDTO slot = dto.getSlots().get(0);
+        assertEquals(jumpday.getSlots().get(0).getTime(), slot.getTime());
+        assertEquals(4, slot.getTandemTotal());
+        assertEquals(3, slot.getTandemBooked());
+        assertEquals(1, slot.getTandemAvailable());
+        assertEquals(1, slot.getPicOrVidBooked());
+        assertEquals(1, slot.getPicOrVidAvailable());
+        assertEquals(1, slot.getPicAndVidAvailable());
+        assertEquals(1, slot.getHandcamAvailable());
+
+        assertEquals(1, dto.getTandemmaster().size());
+        assertEquals("tm1", dto.getTandemmaster().get(0).getFlyer().getId());
+        assertEquals("Stefan", dto.getTandemmaster().get(0).getFlyer().getFirstName());
+        assertEquals("Tandem", dto.getTandemmaster().get(0).getFlyer().getLastName());
+        assertTrue(dto.getTandemmaster().get(0).getFlyer().isHandcam());
+        assertEquals("Example Note", dto.getTandemmaster().get(0).getNote());
+        assertTrue(dto.getTandemmaster().get(0).isAssigned());
+
+        assertEquals(1, dto.getVideoflyer().size());
+        assertEquals("vf1", dto.getVideoflyer().get(0).getFlyer().getId());
+        assertEquals("Vera", dto.getVideoflyer().get(0).getFlyer().getFirstName());
+    }
+
+    @Test
+    void toOverviewDto_NullAssignments() {
+        Jumpday jumpday = createJumpday();
+        jumpday.setTandemmaster(null);
+        jumpday.setVideoflyer(null);
+
+        JumpdayOverviewDTO dto = mapper.toOverviewDto(jumpday);
+
+        assertTrue(dto.getTandemmaster().isEmpty());
+        assertTrue(dto.getVideoflyer().isEmpty());
+    }
+
+    @Test
+    void toOverviewDto_Null() {
+        Jumpday jumpday = null;
+        assertNull(mapper.toOverviewDto(jumpday));
+    }
+
+    @Test
+    void toOverviewDtoList_Null() {
+        List<Jumpday> jumpdays = null;
+        assertEquals(0, mapper.toOverviewDto(jumpdays).size());
     }
 }
