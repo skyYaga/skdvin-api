@@ -1,6 +1,7 @@
 package in.skdv.skdvinbackend;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.context.annotation.Import;
 import org.mockito.Mockito;
 import org.mockito.stubbing.Answer;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -28,6 +29,7 @@ import java.time.ZoneId;
         "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://example.com"
 })
 @EnableWireMock
+@Import(OpenApiValidationConfig.class)
 public abstract class AbstractSkdvinTest {
 
     protected final ZoneId zoneId = ZoneId.of("Europe/Berlin");

@@ -1,0 +1,2304 @@
+openapi: 3.0.3
+
+info:
+  title: skdvin API
+  version: "1"
+  description: |
+    REST API of **skdvin**, the tandem skydiving booking system: jumpdays and their time slots,
+    customer appointments, tandem masters, video flyers, settings and legacy vouchers.
+
+    This document is the **golden record** of the API. The server stubs are generated from it,
+    and every controller test validates its responses against it.
+
+    ## Authentication
+    Most operations need an Auth0 access token (JWT) in the `Authorization: Bearer <token>` header.
+    Permissions come from the token's `permissions` claim. Each operation lists the permission it
+    needs in its description and in the `x-required-scopes` extension (any one of them is enough).
+    Operations with `security: []` are public.
+
+    - No token or an invalid token: `401` with an empty body.
+    - A valid token without the required permission: `403`.
+
+    ## Response envelope
+    Every response body has the same envelope:
+
+    | Field | Type | Meaning |
+    |---|---|---|
+    | `success` | boolean | `true` if the operation succeeded |
+    | `payload` | object, array or `null` | the result; `null` for operations without a result |
+    | `message` | string or `null` | an error or info message, `null` on success |
+
+    ## Errors and languages
+    Errors use the same envelope with `success: false` and a `message`. Business errors
+    (not found, conflict, ...) are localized according to the `Accept-Language` header: `de`
+    (default) or `en`. Validation errors (`400` from bean validation or a wrong path or query
+    parameter format) and `403` carry a technical, non-localized message.
+
+    ## Dates and times
+    - Dates: `YYYY-MM-DD`, e.g. `2027-05-15`.
+    - Slot and assignment times: `HH:mm` in the dropzone's local time (Europe/Berlin), e.g. `10:00`.
+    - Appointment `date`: an ISO-8601 instant in UTC, e.g. `2027-05-15T08:00:00Z` (10:00 in Berlin).
+    - `createdOn` and token expiry dates: local date-times without an offset (Europe/Berlin),
+      e.g. `2027-05-01T14:12:09.123`.
+
+    ## Known quirks
+    These document the current behaviour. They are kept for compatibility and are candidates for a
+    later cleanup:
+    - `GET /api/appointment/{appointmentId}/confirm/{token}` changes state although it is a `GET`
+      (it is the link in the confirmation mail).
+    - `GET /api/appointment/slots` returns `200` with `success: false` and a message when nothing
+      is free.
+    - `GET /api/jumpday` and `GET /api/jumpday/{jumpdayDate}` embed the full appointments,
+      including the verification token.
+    - `PUT /api/users` answers `204 No Content` but still sends the envelope as body.
+    - `PATCH /api/legacy-voucher/{id}/redeem` answers `500` (not `409`) for an already redeemed voucher.
+  contact:
+    name: skdvin
+    url: https://github.com/skyYaga/skdvin-api
+  license:
+    name: MIT
+    url: https://github.com/skyYaga/skdvin-api/blob/master/LICENSE
+
+servers:
+  - url: /
+    description: The server this document is served from
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Appointments
+    description: |
+      Customer bookings. A booking belongs to one slot of a jumpday. Customers book without
+      logging in and confirm the booking with the link from the confirmation mail. Admins can
+      book, change and delete appointments without the confirmation step.
+  - name: Jumpdays
+    description: |
+      A jumpday is one date with its time slots. Each slot has capacities for tandems,
+      pictures OR video (picOrVid), pictures AND video (picAndVid) and handcam. A picAndVid
+      booking also uses up picOrVid capacity.
+  - name: Tandem masters
+    description: Tandem masters and the jumpdays they are assigned to.
+  - name: Video flyers
+    description: Video flyers and the jumpdays they are assigned to.
+  - name: Settings
+    description: |
+      Dropzone settings: booking defaults (admin settings), common settings and texts per
+      language (dropzone contact data, FAQ, hints).
+  - name: Users
+    description: Users and their roles, managed in Auth0.
+  - name: Legacy vouchers
+    description: Vouchers sold through the old voucher system, which can be looked up and redeemed.
+
+paths:
+  # ---------------------------------------------------------------- Appointments
+  /api/appointment:
+    post:
+      tags: [Appointments]
+      operationId: addAppointment
+      summary: Book an appointment (customer)
+      description: |
+        Public. Books the requested capacities in the slot that matches `date`. The appointment
+        starts as `UNCONFIRMED`, and a mail with a confirmation link is sent to the customer.
+        Unconfirmed appointments are cancelled automatically after a while.
+      security: []
+      x-required-scopes: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Appointment'
+            examples:
+              booking:
+                $ref: '#/components/examples/AppointmentRequest'
+      responses:
+        '201':
+          description: The booked appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: There is no jumpday for the date of the appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              example: { success: false, payload: null, message: "Sprungtag nicht gefunden" }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Appointments]
+      operationId: updateAppointment
+      summary: Change an appointment
+      description: |
+        Requires `update:appointments`. Replaces the appointment with the given `appointmentId`
+        and sends an "appointment updated" mail to the customer.
+      x-required-scopes: [update:appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Appointment'
+      responses:
+        '200':
+          description: The changed appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/admin:
+    post:
+      tags: [Appointments]
+      operationId: addAdminAppointment
+      summary: Book an appointment (admin)
+      description: |
+        Requires `create:appointments`. Like the customer booking, but the appointment is
+        `CONFIRMED` right away and no mail is sent. Customer contact data is optional.
+      x-required-scopes: [create:appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Appointment'
+      responses:
+        '201':
+          description: The booked appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: There is no jumpday for the date of the appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              example: { success: false, payload: null, message: "Sprungtag nicht gefunden" }
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Appointments]
+      operationId: updateAdminAppointment
+      summary: Change an appointment (admin)
+      description: |
+        Requires `update:appointments`. Like `PUT /api/appointment`, but no mail is sent.
+      x-required-scopes: [update:appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Appointment'
+      responses:
+        '200':
+          description: The changed appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/{appointmentId}:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+    get:
+      tags: [Appointments]
+      operationId: readAppointment
+      summary: Get an appointment
+      description: Requires `read:appointments`.
+      x-required-scopes: [read:appointments]
+      responses:
+        '200':
+          description: The appointment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Appointments]
+      operationId: deleteAppointment
+      summary: Delete an appointment
+      description: |
+        Requires `update:appointments`. Frees the booked capacities and sends an
+        "appointment deleted" mail to the customer.
+      x-required-scopes: [update:appointments]
+      responses:
+        '200':
+          description: Deleted. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+              example:
+                success: true
+                payload: null
+                message: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Appointments]
+      operationId: updateAppointmentState
+      summary: Change the state of an appointment
+      description: Requires `update:appointments`. Only the state changes; no mail is sent.
+      x-required-scopes: [update:appointments]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentStateUpdate'
+      responses:
+        '200':
+          description: Changed. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/{appointmentId}/confirm/{token}:
+    parameters:
+      - $ref: '#/components/parameters/AppointmentId'
+      - name: token
+        in: path
+        required: true
+        description: The confirmation token from the link in the confirmation mail.
+        schema:
+          type: string
+          example: 3f7c2a8e-5d41-4b6a-9b0e-2f1d7c6a9e43
+    get:
+      tags: [Appointments]
+      operationId: confirmAppointment
+      summary: Confirm an appointment
+      description: |
+        Public. Sets an `UNCONFIRMED` appointment to `CONFIRMED` and sends the booking
+        confirmation mail. This is the link in the confirmation mail, so it changes state
+        although it is a `GET`.
+      security: []
+      x-required-scopes: []
+      responses:
+        '200':
+          description: Confirmed. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          description: The token is invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              examples:
+                de:
+                  summary: German (default)
+                  value: { success: false, payload: null, message: "Bestätigungstoken ungültig" }
+                en:
+                  summary: English
+                  value: { success: false, payload: null, message: "Confirmation Token invalid" }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/slots:
+    get:
+      tags: [Appointments]
+      operationId: findFreeSlots
+      summary: Find free slots for a booking
+      description: |
+        Public. Returns the days and times that still have enough capacity for the requested
+        booking. All four counts are required (use `0` for none).
+
+        If nothing is free, the answer is `200` with `success: false` and a localized `message`
+        (not an error status).
+      security: []
+      x-required-scopes: []
+      parameters:
+        - name: tandem
+          in: query
+          required: true
+          description: Number of tandem jumps.
+          schema: { type: integer, format: int32, example: 2 }
+        - name: picOrVid
+          in: query
+          required: true
+          description: Number of picture OR video packages.
+          schema: { type: integer, format: int32, example: 1 }
+        - name: picAndVid
+          in: query
+          required: true
+          description: Number of picture AND video packages.
+          schema: { type: integer, format: int32, example: 0 }
+        - name: handcam
+          in: query
+          required: true
+          description: Number of handcam packages.
+          schema: { type: integer, format: int32, example: 0 }
+      responses:
+        '200':
+          description: "Free slots, or `success: false` with a message if nothing is free."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FreeSlotListResult'
+              examples:
+                found:
+                  summary: Free slots found
+                  value:
+                    success: true
+                    message: null
+                    payload:
+                      - date: "2027-05-15"
+                        times: ["10:00", "11:30"]
+                      - date: "2027-05-16"
+                        times: ["13:00"]
+                none:
+                  summary: Nothing free
+                  value:
+                    success: false
+                    payload: null
+                    message: Es wurden keine Freien Termine gefunden.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/groupslots:
+    get:
+      tags: [Appointments]
+      operationId: findGroupSlots
+      summary: Find slot groups for a group booking
+      description: |
+        Requires `read:appointments`. Groups consecutive free slots per day that together can
+        take the given number of tandems.
+      x-required-scopes: [read:appointments]
+      parameters:
+        - name: tandem
+          in: query
+          required: true
+          description: Number of tandem jumps in the group.
+          schema: { type: integer, format: int32, example: 8 }
+      responses:
+        '200':
+          description: The slot groups.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupSlotListResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/appointment/date/{date}:
+    get:
+      tags: [Appointments]
+      operationId: getAppointmentsByDate
+      summary: List the appointments of a day
+      description: Requires `read:appointments`.
+      x-required-scopes: [read:appointments]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          description: The day, `YYYY-MM-DD`.
+          schema: { type: string, format: date, example: "2027-05-15" }
+      responses:
+        '200':
+          description: The appointments of the day (empty if there is no jumpday).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentListResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Jumpdays
+  /api/jumpday:
+    get:
+      tags: [Jumpdays]
+      operationId: readJumpdays
+      summary: List jumpdays (admin)
+      description: |
+        Requires `read:jumpdays`. Returns all jumpdays, or those of one month. Each slot embeds
+        its full appointments, including customer data. Tandem masters and video flyers should
+        use `GET /api/jumpday/overview` instead.
+      x-required-scopes: [read:jumpdays]
+      parameters:
+        - $ref: '#/components/parameters/Month'
+      responses:
+        '200':
+          description: The jumpdays.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayListResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Jumpdays]
+      operationId: addJumpday
+      summary: Create a jumpday
+      description: Requires `create:jumpdays`. Only one jumpday per date can exist.
+      x-required-scopes: [create:jumpdays]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Jumpday'
+            examples:
+              jumpday:
+                $ref: '#/components/examples/JumpdayRequest'
+      responses:
+        '201':
+          description: The created jumpday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayResult'
+        '400':
+          description: Invalid jumpday, or a jumpday already exists for that date.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              examples:
+                exists:
+                  summary: Already exists (German)
+                  value: { success: false, payload: null, message: "Sprungtag existiert bereits" }
+                invalid:
+                  summary: More video than tandem slots (English)
+                  value: { success: false, payload: null, message: "Jumpday has more video than tandem slots" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/jumpday/{jumpdayDate}:
+    parameters:
+      - $ref: '#/components/parameters/JumpdayDate'
+    get:
+      tags: [Jumpdays]
+      operationId: readJumpday
+      summary: Get a jumpday (admin)
+      description: Requires `read:jumpdays`. Slots embed their full appointments.
+      x-required-scopes: [read:jumpdays]
+      responses:
+        '200':
+          description: The jumpday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Jumpdays]
+      operationId: updateJumpday
+      summary: Change a jumpday
+      description: |
+        Requires `update:jumpdays`. Replaces the slots and flags of the jumpday. Existing
+        appointments are kept; a slot can't be removed or shrunk below its bookings.
+      x-required-scopes: [update:jumpdays]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Jumpday'
+      responses:
+        '200':
+          description: The changed jumpday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Jumpdays]
+      operationId: deleteJumpday
+      summary: Delete a jumpday
+      description: Requires `update:jumpdays`. Only a jumpday without appointments can be deleted.
+      x-required-scopes: [update:jumpdays]
+      responses:
+        '200':
+          description: Deleted. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          description: Invalid date, or the jumpday still has appointments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              example: { success: false, payload: null, message: "Der Sprungtag hat noch Termine" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/jumpday/overview:
+    get:
+      tags: [Jumpdays]
+      operationId: readJumpdaysOverview
+      summary: List jumpdays read-only (crew)
+      description: |
+        Requires `tandemmaster`, `videoflyer` or `read:jumpdays`. A read-only view for weekend
+        planning: slot capacities and the assigned crew. Contains no appointments, no customer
+        data and no crew contact data. Only assigned crew members are listed.
+      x-required-scopes: [tandemmaster, videoflyer, read:jumpdays]
+      parameters:
+        - $ref: '#/components/parameters/Month'
+      responses:
+        '200':
+          description: The jumpdays.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayOverviewListResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/jumpday/overview/{jumpdayDate}:
+    parameters:
+      - $ref: '#/components/parameters/JumpdayDate'
+    get:
+      tags: [Jumpdays]
+      operationId: readJumpdayOverview
+      summary: Get a jumpday read-only (crew)
+      description: |
+        Requires `tandemmaster`, `videoflyer` or `read:jumpdays`. Same view as
+        `GET /api/jumpday/overview`, for one date.
+      x-required-scopes: [tandemmaster, videoflyer, read:jumpdays]
+      responses:
+        '200':
+          description: The jumpday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JumpdayOverviewResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Tandem masters
+  /api/tandemmaster:
+    get:
+      tags: [Tandem masters]
+      operationId: getAllTandemmasters
+      summary: List tandem masters
+      description: Requires `read:tandemmaster`.
+      x-required-scopes: [read:tandemmaster]
+      responses:
+        '200':
+          description: All tandem masters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TandemmasterListResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Tandem masters]
+      operationId: addTandemmaster
+      summary: Create a tandem master
+      description: Requires `create:tandemmaster`.
+      x-required-scopes: [create:tandemmaster]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Tandemmaster'
+      responses:
+        '201':
+          description: The created tandem master.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TandemmasterResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/tandemmaster/{id}:
+    parameters:
+      - $ref: '#/components/parameters/FlyerId'
+    get:
+      tags: [Tandem masters]
+      operationId: getTandemmaster
+      summary: Get a tandem master with assignments
+      description: |
+        Requires `read:tandemmaster`. `assignments` has one entry per jumpday from today on,
+        whether assigned or not.
+      x-required-scopes: [read:tandemmaster]
+      responses:
+        '200':
+          description: The tandem master.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TandemmasterDetailsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Tandem masters]
+      operationId: updateTandemmaster
+      summary: Change a tandem master
+      description: Requires `update:tandemmaster`. Changes the master data, not the assignments.
+      x-required-scopes: [update:tandemmaster]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TandemmasterInput'
+      responses:
+        '200':
+          description: The changed tandem master.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TandemmasterResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Tandem masters]
+      operationId: deleteTandemmaster
+      summary: Delete a tandem master
+      description: Requires `delete:tandemmaster`. Also removes the tandem master from all jumpdays.
+      x-required-scopes: [delete:tandemmaster]
+      responses:
+        '200':
+          description: Deleted. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/tandemmaster/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/FlyerId'
+    patch:
+      tags: [Tandem masters]
+      operationId: assignTandemmasterToJumpdays
+      summary: Assign a tandem master to jumpdays (admin)
+      description: |
+        Requires `update:tandemmaster`. Applies every entry of `assignments` to the jumpday of
+        that date: `assigned: true` adds or updates the assignment, `false` removes it.
+      x-required-scopes: [update:tandemmaster]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TandemmasterDetailsInput'
+      responses:
+        '200':
+          description: Assigned. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/tandemmaster/me:
+    get:
+      tags: [Tandem masters]
+      operationId: getMeTandemmaster
+      summary: Get my tandem master profile
+      description: |
+        Requires `tandemmaster`. The tandem master is found by the email in the token. Returns
+        the profile with the assignments from today on.
+      x-required-scopes: [tandemmaster]
+      responses:
+        '200':
+          description: My profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TandemmasterDetailsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/tandemmaster/me/assign:
+    patch:
+      tags: [Tandem masters]
+      operationId: selfAssignTandemmasterToJumpdays
+      summary: Assign myself to jumpdays
+      description: |
+        Requires `tandemmaster`. Like the admin assignment, but limited by the self-assignment
+        mode in the common settings: `READONLY` allows no changes, `NODELETE` allows adding but
+        not removing assignments.
+      x-required-scopes: [tandemmaster]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TandemmasterDetails'
+      responses:
+        '200':
+          description: Assigned. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          description: Invalid input, or not allowed by the self-assignment mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              example: { success: false, payload: null, message: "Eigenzuordnung ist im read-only Modus" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Video flyers
+  /api/videoflyer:
+    get:
+      tags: [Video flyers]
+      operationId: getAllVideoflyers
+      summary: List video flyers
+      description: Requires `read:videoflyer`.
+      x-required-scopes: [read:videoflyer]
+      responses:
+        '200':
+          description: All video flyers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoflyerListResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Video flyers]
+      operationId: addVideoflyer
+      summary: Create a video flyer
+      description: Requires `create:videoflyer`.
+      x-required-scopes: [create:videoflyer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Videoflyer'
+      responses:
+        '201':
+          description: The created video flyer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoflyerResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/videoflyer/{id}:
+    parameters:
+      - $ref: '#/components/parameters/FlyerId'
+    get:
+      tags: [Video flyers]
+      operationId: getVideoflyer
+      summary: Get a video flyer with assignments
+      description: |
+        Requires `read:videoflyer`. `assignments` has one entry per jumpday from today on,
+        whether assigned or not.
+      x-required-scopes: [read:videoflyer]
+      responses:
+        '200':
+          description: The video flyer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoflyerDetailsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Video flyers]
+      operationId: updateVideoflyer
+      summary: Change a video flyer
+      description: Requires `update:videoflyer`. Changes the master data, not the assignments.
+      x-required-scopes: [update:videoflyer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoflyerInput'
+      responses:
+        '200':
+          description: The changed video flyer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoflyerResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Video flyers]
+      operationId: deleteVideoflyer
+      summary: Delete a video flyer
+      description: Requires `delete:videoflyer`. Also removes the video flyer from all jumpdays.
+      x-required-scopes: [delete:videoflyer]
+      responses:
+        '200':
+          description: Deleted. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/videoflyer/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/FlyerId'
+    patch:
+      tags: [Video flyers]
+      operationId: assignVideoflyerToJumpdays
+      summary: Assign a video flyer to jumpdays (admin)
+      description: |
+        Requires `update:videoflyer`. Applies every entry of `assignments` to the jumpday of
+        that date: `assigned: true` adds or updates the assignment, `false` removes it.
+      x-required-scopes: [update:videoflyer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoflyerDetailsInput'
+      responses:
+        '200':
+          description: Assigned. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/videoflyer/me:
+    get:
+      tags: [Video flyers]
+      operationId: getMeVideoflyer
+      summary: Get my video flyer profile
+      description: |
+        Requires `videoflyer`. The video flyer is found by the email in the token. Returns the
+        profile with the assignments from today on.
+      x-required-scopes: [videoflyer]
+      responses:
+        '200':
+          description: My profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VideoflyerDetailsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/videoflyer/me/assign:
+    patch:
+      tags: [Video flyers]
+      operationId: selfAssignVideoflyerToJumpdays
+      summary: Assign myself to jumpdays
+      description: |
+        Requires `videoflyer`. Like the admin assignment, but limited by the self-assignment
+        mode in the common settings: `READONLY` allows no changes, `NODELETE` allows adding but
+        not removing assignments.
+      x-required-scopes: [videoflyer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoflyerDetails'
+      responses:
+        '200':
+          description: Assigned. `payload` is `null`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          description: Invalid input, or not allowed by the self-assignment mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResult'
+              example: { success: false, payload: null, message: "Selfassignment is in no-delete mode" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Settings
+  /api/settings:
+    get:
+      tags: [Settings]
+      operationId: getSettings
+      summary: Get the settings (admin)
+      description: Requires `read:settings`.
+      x-required-scopes: [read:settings]
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Settings]
+      operationId: addSettings
+      summary: Create the settings
+      description: Requires `create:settings`. There is one settings document per installation.
+      x-required-scopes: [create:settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Settings'
+      responses:
+        '201':
+          description: The created settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/settings/{id}:
+    put:
+      tags: [Settings]
+      operationId: updateSettings
+      summary: Change the settings
+      description: |
+        Requires `update:settings`. Replaces the whole settings document: a field left out is
+        reset to its default.
+      x-required-scopes: [update:settings]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The id of the settings document.
+          schema: { type: string, example: "6b34d017dd7af4f365a01e01" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsInput'
+      responses:
+        '200':
+          description: The changed settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/settings/common:
+    get:
+      tags: [Settings]
+      operationId: getCommonSettings
+      summary: Get the public settings
+      description: |
+        Public. The common settings plus the language settings for the `Accept-Language` header.
+        If there are no settings for that language, the German ones are returned.
+      security: []
+      x-required-scopes: []
+      parameters:
+        - $ref: '#/components/parameters/AcceptLanguage'
+      responses:
+        '200':
+          description: The public settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSettingsResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Users
+  /api/users:
+    get:
+      tags: [Users]
+      operationId: getAllUsers
+      summary: List users
+      description: Requires `read:users`. One page of the Auth0 users, with their roles.
+      x-required-scopes: [read:users]
+      parameters:
+        - name: page
+          in: query
+          required: false
+          description: Page number, starting at 0.
+          schema: { type: integer, format: int32, default: 0, example: 0 }
+        - name: per_page
+          in: query
+          required: false
+          description: Users per page.
+          schema: { type: integer, format: int32, default: 5, example: 5 }
+      responses:
+        '200':
+          description: One page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      tags: [Users]
+      operationId: updateUser
+      summary: Change a user's roles
+      description: Requires `update:users`. Replaces the user's roles in Auth0.
+      x-required-scopes: [update:users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+      responses:
+        '204':
+          description: |
+            Changed. Despite the `204` status the server still sends the envelope (a known quirk);
+            clients should ignore the body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/users/roles:
+    get:
+      tags: [Users]
+      operationId: getRoles
+      summary: List roles
+      description: Requires `read:users`. All roles defined in Auth0.
+      x-required-scopes: [read:users]
+      responses:
+        '200':
+          description: All roles.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleListResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  # ---------------------------------------------------------------- Legacy vouchers
+  /api/legacy-voucher/{id}:
+    parameters:
+      - $ref: '#/components/parameters/VoucherId'
+    get:
+      tags: [Legacy vouchers]
+      operationId: readVoucher
+      summary: Get a legacy voucher
+      description: Requires `read:vouchers`.
+      x-required-scopes: [read:vouchers]
+      responses:
+        '200':
+          description: The voucher.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyVoucherResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/legacy-voucher/{id}/redeem:
+    parameters:
+      - $ref: '#/components/parameters/VoucherId'
+    patch:
+      tags: [Legacy vouchers]
+      operationId: redeemVoucher
+      summary: Redeem a legacy voucher
+      description: |
+        Requires `update:vouchers`. Marks the voucher as redeemed today. An already redeemed
+        voucher currently answers `500`.
+      x-required-scopes: [update:vouchers]
+      responses:
+        '200':
+          description: The redeemed voucher.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyVoucherResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        An Auth0 access token for this API's audience. The permissions in its `permissions`
+        claim decide what the caller may do (see `x-required-scopes` on each operation).
+
+  parameters:
+    AppointmentId:
+      name: appointmentId
+      in: path
+      required: true
+      description: The numeric id of the appointment.
+      schema: { type: integer, format: int32, example: 4711 }
+    JumpdayDate:
+      name: jumpdayDate
+      in: path
+      required: true
+      description: The date of the jumpday, `YYYY-MM-DD`.
+      schema:
+        type: string
+        pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        example: "2027-05-15"
+    Month:
+      name: month
+      in: query
+      required: false
+      description: Only jumpdays of this month, `YYYY-MM`. Without it, all jumpdays are returned.
+      schema:
+        type: string
+        pattern: '^[0-9]{4}-[0-9]{2}$'
+        example: "2027-05"
+    FlyerId:
+      name: id
+      in: path
+      required: true
+      description: The id of the tandem master or video flyer.
+      schema: { type: string, example: "6b34d017dd7af4f365a01e02" }
+    VoucherId:
+      name: id
+      in: path
+      required: true
+      description: The voucher number.
+      schema: { type: string, example: "10042" }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: Language of the returned texts and messages. `de` is the default.
+      schema: { type: string, example: "en" }
+
+  responses:
+    BadRequest:
+      description: |
+        Invalid request: bean validation failed, a path or query parameter has the wrong format,
+        or a business rule was violated. Business-rule messages are localized.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+          examples:
+            businessRule:
+              summary: Business rule (German)
+              value: { success: false, payload: null, message: "Fehlende Informationen zu Tandem Gastspringer(n)" }
+            pattern:
+              summary: Wrong parameter format (technical)
+              value: { success: false, payload: null, message: "readJumpday.jumpdayDate: must match \"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\"" }
+    Unauthorized:
+      description: No token, or the token is invalid or expired. The body is empty.
+    Forbidden:
+      description: The token lacks the required permission. The message is technical.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+          example: { success: false, payload: null, message: "Access Denied" }
+    NotFound:
+      description: The resource doesn't exist. The message is localized.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+          examples:
+            de:
+              summary: German (default)
+              value: { success: false, payload: null, message: "Sprungtag nicht gefunden" }
+            en:
+              summary: English
+              value: { success: false, payload: null, message: "Jumpday not found" }
+    Conflict:
+      description: |
+        Not enough free capacity for the booking, or the appointment is already confirmed.
+        The message is localized.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+          examples:
+            noSlots:
+              summary: No free slots (German)
+              value: { success: false, payload: null, message: "Sprungtag hat nicht genügend freie Slots" }
+            alreadyConfirmed:
+              summary: Already confirmed (English)
+              value: { success: false, payload: null, message: "Appointment already confirmed" }
+    InternalError:
+      description: Unexpected server error. The message is localized.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResult'
+          example: { success: false, payload: null, message: "Interner Fehler" }
+
+  examples:
+    AppointmentRequest:
+      summary: A booking for two tandems, one with pictures or video
+      value:
+        date: "2027-05-15T08:00:00Z"
+        tandem: 2
+        picOrVid: 1
+        picAndVid: 0
+        handcam: 0
+        note: ""
+        customer:
+          firstName: Lena
+          lastName: Beispiel
+          email: lena.beispiel@example.com
+          tel: "0151 23456789"
+          zip: "97437"
+          city: Haßfurt
+          jumpers:
+            - { firstName: Lena, lastName: Beispiel, dateOfBirth: "1990-04-12", voucher: false }
+            - { firstName: Jonas, lastName: Beispiel, dateOfBirth: "1988-09-30", voucher: true }
+    JumpdayRequest:
+      summary: A jumpday with two slots
+      value:
+        date: "2027-05-15"
+        jumping: true
+        freeTimes: false
+        slots:
+          - { time: "10:00", tandemTotal: 4, picOrVidTotal: 2, picAndVidTotal: 1, handcamTotal: 1 }
+          - { time: "11:30", tandemTotal: 4, picOrVidTotal: 2, picAndVidTotal: 1, handcamTotal: 1 }
+
+  schemas:
+    # ------------------------------------------------------------ envelope
+    Result:
+      type: object
+      description: The response envelope. For operations without a result, `payload` is `null`.
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          description: "`true` if the operation succeeded."
+          example: true
+        message:
+          type: string
+          nullable: true
+          description: An error or info message; `null` on success.
+          example: null
+        payload:
+          description: The result; `null` here.
+          example: null
+    ErrorResult:
+      type: object
+      description: The envelope of an error response.
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          description: Always `false`.
+          example: false
+        message:
+          type: string
+          nullable: true
+          description: What went wrong. Localized for business errors.
+          example: Sprungtag nicht gefunden
+        payload:
+          description: Always `null`.
+          example: null
+
+    AppointmentResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/Appointment' }
+    AppointmentListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/Appointment' }
+    FreeSlotListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              nullable: true
+              description: The free slots; `null` when nothing is free.
+              items: { $ref: '#/components/schemas/FreeSlot' }
+    GroupSlotListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/GroupSlot' }
+    JumpdayResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/Jumpday' }
+    JumpdayListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/Jumpday' }
+    JumpdayOverviewResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/JumpdayOverview' }
+    JumpdayOverviewListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/JumpdayOverview' }
+    TandemmasterResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/Tandemmaster' }
+    TandemmasterListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/Tandemmaster' }
+    TandemmasterDetailsResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/TandemmasterDetails' }
+    VideoflyerResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/Videoflyer' }
+    VideoflyerListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/Videoflyer' }
+    VideoflyerDetailsResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/VideoflyerDetails' }
+    SettingsResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/Settings' }
+    PublicSettingsResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/PublicSettings' }
+    UserPageResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/UserPage' }
+    RoleListResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload:
+              type: array
+              items: { $ref: '#/components/schemas/Role' }
+    LegacyVoucherResult:
+      allOf:
+        - $ref: '#/components/schemas/Result'
+        - type: object
+          properties:
+            payload: { $ref: '#/components/schemas/LegacyVoucher' }
+
+    # ------------------------------------------------------------ appointments
+    Appointment:
+      type: object
+      description: A booking of one or more tandem jumps in one slot.
+      required: [date, customer, tandem, picOrVid, picAndVid, handcam]
+      properties:
+        appointmentId:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Numeric id, assigned by the server. Required in `PUT` requests.
+          example: 4711
+        date:
+          type: string
+          format: date-time
+          description: Start of the booked slot as a UTC instant; it must match a slot time.
+          example: "2027-05-15T08:00:00Z"
+        customer:
+          $ref: '#/components/schemas/Customer'
+        tandem:
+          type: integer
+          format: int32
+          minimum: 1
+          description: Number of tandem jumps.
+          example: 2
+        picOrVid:
+          type: integer
+          format: int32
+          description: Number of picture OR video packages.
+          example: 1
+        picAndVid:
+          type: integer
+          format: int32
+          description: Number of picture AND video packages.
+          example: 0
+        handcam:
+          type: integer
+          format: int32
+          description: Number of handcam packages.
+          example: 0
+        state:
+          $ref: '#/components/schemas/AppointmentState'
+        createdOn:
+          type: string
+          nullable: true
+          readOnly: true
+          description: When the booking was made; local date-time (Europe/Berlin) without offset.
+          example: "2027-05-01T14:12:09.123"
+        createdBy:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Who booked it in the admin UI; `null` for customer bookings.
+          example: null
+        clientId:
+          type: string
+          nullable: true
+          description: Optional id the client can use to recognize its own request.
+          example: null
+        note:
+          type: string
+          nullable: true
+          description: Internal note.
+          example: Birthday present
+    SlotAppointment:
+      description: |
+        An appointment as embedded in a jumpday slot (admin view). It carries some internal
+        fields in addition.
+      allOf:
+        - $ref: '#/components/schemas/Appointment'
+        - type: object
+          properties:
+            verificationToken:
+              $ref: '#/components/schemas/VerificationToken'
+            reminderSent:
+              type: boolean
+              readOnly: true
+              description: Whether the reminder mail was sent.
+              example: false
+            lang:
+              type: string
+              nullable: true
+              readOnly: true
+              description: Language of the customer's mails.
+              example: de
+    VerificationToken:
+      type: object
+      nullable: true
+      readOnly: true
+      description: The confirmation token of an unconfirmed appointment.
+      properties:
+        token:
+          type: string
+          description: The token from the confirmation link.
+          example: 3f7c2a8e-5d41-4b6a-9b0e-2f1d7c6a9e43
+        expiryDate:
+          type: string
+          nullable: true
+          description: Expiry; local date-time (Europe/Berlin) without offset.
+          example: "2027-05-02T14:12:09.123"
+    AppointmentState:
+      type: string
+      enum: [UNCONFIRMED, CONFIRMED, ACTIVE, DONE]
+      description: |
+        - `UNCONFIRMED`: booked by a customer, waiting for the confirmation link
+        - `CONFIRMED`: confirmed (admin bookings start here)
+        - `ACTIVE`: the customer is on site
+        - `DONE`: jumped
+      example: CONFIRMED
+    AppointmentStateUpdate:
+      type: object
+      description: The new state of an appointment.
+      required: [state]
+      properties:
+        state:
+          $ref: '#/components/schemas/AppointmentState'
+    Customer:
+      type: object
+      description: The person who booked, and the guest jumpers.
+      required: [firstName, lastName, tel, zip, city, email, jumpers]
+      properties:
+        firstName: { type: string, description: "First name.", example: "Lena" }
+        lastName: { type: string, description: "Last name.", example: "Beispiel" }
+        tel: { type: string, description: "Phone number.", example: "0151 23456789" }
+        zip: { type: string, description: "Postal code.", example: "97437" }
+        city: { type: string, description: "City.", example: "Haßfurt" }
+        email: { type: string, description: "Email address; mails go here.", example: "lena.beispiel@example.com" }
+        jumpers:
+          type: array
+          description: One entry per tandem jump.
+          items: { $ref: '#/components/schemas/Jumper' }
+    Jumper:
+      type: object
+      description: A tandem guest.
+      required: [firstName, lastName, dateOfBirth]
+      properties:
+        firstName: { type: string, description: "First name.", example: "Jonas" }
+        lastName: { type: string, description: "Last name.", example: "Beispiel" }
+        dateOfBirth: { type: string, format: date, description: "Date of birth.", example: "1988-09-30" }
+        voucher: { type: boolean, description: "Whether the jump is paid with a voucher.", example: true }
+    FreeSlot:
+      type: object
+      description: A day with the times that can still take the requested booking.
+      properties:
+        date: { type: string, format: date, description: "The day.", example: "2027-05-15" }
+        times:
+          type: array
+          description: The free slot times, `HH:mm`.
+          items: { $ref: '#/components/schemas/Time' }
+          example: ["10:00", "11:30"]
+    GroupSlot:
+      type: object
+      description: Consecutive slots of one day that together can take a group.
+      properties:
+        date: { type: string, format: date, description: "The day.", example: "2027-05-15" }
+        slots:
+          type: array
+          description: The slots of the group.
+          items: { $ref: '#/components/schemas/SimpleSlot' }
+        firstTime: { allOf: [{ $ref: '#/components/schemas/Time' }], readOnly: true, description: "Time of the first slot.", example: "10:00" }
+        lastTime: { allOf: [{ $ref: '#/components/schemas/Time' }], readOnly: true, description: "Time of the last slot.", example: "11:30" }
+        timeCount: { type: integer, format: int32, readOnly: true, description: "Number of slots.", example: 2 }
+        tandemAvailable: { type: integer, format: int32, readOnly: true, description: "Free tandems in all slots together.", example: 8 }
+        picOrVidAvailable: { type: integer, format: int32, readOnly: true, description: "Free picOrVid in all slots together.", example: 4 }
+        picAndVidAvailable: { type: integer, format: int32, readOnly: true, description: "Free picAndVid in all slots together.", example: 2 }
+        handcamAvailable: { type: integer, format: int32, readOnly: true, description: "Free handcam in all slots together.", example: 2 }
+    SimpleSlot:
+      type: object
+      description: The free capacity of one slot.
+      properties:
+        time: { $ref: '#/components/schemas/Time' }
+        tandemAvailable: { type: integer, format: int32, description: "Free tandems.", example: 4 }
+        picOrVidAvailable: { type: integer, format: int32, description: "Free picOrVid.", example: 2 }
+        picAndVidAvailable: { type: integer, format: int32, description: "Free picAndVid.", example: 1 }
+        handcamAvailable: { type: integer, format: int32, description: "Free handcam.", example: 1 }
+
+    # ------------------------------------------------------------ jumpdays
+    Time:
+      type: string
+      pattern: '^[0-9]{2}:[0-9]{2}$'
+      description: A local time (Europe/Berlin), `HH:mm`.
+      example: "10:00"
+    Jumpday:
+      type: object
+      description: One date with its time slots and the assigned crew (admin view).
+      required: [date]
+      properties:
+        date: { type: string, format: date, description: "The date; one jumpday per date.", example: "2027-05-15" }
+        timezone:
+          type: string
+          nullable: true
+          readOnly: true
+          description: The time zone of the slot times.
+          example: Europe/Berlin
+        jumping: { type: boolean, description: "Whether there is jumping on this day.", example: true }
+        freeTimes: { type: boolean, description: "Whether customers can choose any time instead of a fixed slot.", example: false }
+        slots:
+          type: array
+          nullable: true
+          description: The time slots.
+          items: { $ref: '#/components/schemas/Slot' }
+        clientId:
+          type: string
+          nullable: true
+          description: Optional id the client can use to recognize its own request.
+          example: null
+        tandemmaster:
+          type: array
+          nullable: true
+          description: "The assigned tandem masters (only `assigned: true` entries are stored)."
+          items: { $ref: '#/components/schemas/TandemmasterAssignment' }
+        videoflyer:
+          type: array
+          nullable: true
+          description: "The assigned video flyers (only `assigned: true` entries are stored)."
+          items: { $ref: '#/components/schemas/VideoflyerAssignment' }
+    Slot:
+      type: object
+      description: |
+        One time slot with its capacities and bookings. `*Booked` and `*Available` are computed.
+        picAndVid bookings also use up picOrVid capacity, so `picAndVidAvailable` is never more
+        than `picOrVidAvailable`.
+      properties:
+        time: { $ref: '#/components/schemas/Time' }
+        tandemTotal: { type: integer, format: int32, description: "Tandem capacity.", example: 4 }
+        picOrVidTotal: { type: integer, format: int32, description: "Picture OR video capacity.", example: 2 }
+        picAndVidTotal: { type: integer, format: int32, description: "Picture AND video capacity.", example: 1 }
+        handcamTotal: { type: integer, format: int32, description: "Handcam capacity.", example: 1 }
+        tandemBooked: { type: integer, format: int32, readOnly: true, description: "Booked tandems.", example: 3 }
+        tandemAvailable: { type: integer, format: int32, readOnly: true, description: "Free tandems.", example: 1 }
+        picOrVidBooked: { type: integer, format: int32, readOnly: true, description: "Booked picOrVid.", example: 1 }
+        picOrVidAvailable: { type: integer, format: int32, readOnly: true, description: "Free picOrVid (also reduced by picAndVid bookings).", example: 1 }
+        picAndVidBooked: { type: integer, format: int32, readOnly: true, description: "Booked picAndVid.", example: 0 }
+        picAndVidAvailable: { type: integer, format: int32, readOnly: true, description: "Free picAndVid.", example: 1 }
+        handcamBooked: { type: integer, format: int32, readOnly: true, description: "Booked handcam.", example: 0 }
+        handcamAvailable: { type: integer, format: int32, readOnly: true, description: "Free handcam.", example: 1 }
+        appointments:
+          type: array
+          readOnly: true
+          description: The appointments in this slot, with customer data.
+          items: { $ref: '#/components/schemas/SlotAppointment' }
+    JumpdayOverview:
+      type: object
+      description: |
+        Read-only jumpday view for the crew: capacities and assigned crew, without appointments,
+        customer data or crew contact data.
+      properties:
+        date: { type: string, format: date, description: "The date.", example: "2027-05-15" }
+        jumping: { type: boolean, description: "Whether there is jumping on this day.", example: true }
+        freeTimes: { type: boolean, description: "Whether customers can choose any time.", example: false }
+        slots:
+          type: array
+          nullable: true
+          description: The time slots.
+          items: { $ref: '#/components/schemas/SlotOverview' }
+        tandemmaster:
+          type: array
+          description: The assigned tandem masters.
+          items: { $ref: '#/components/schemas/TandemmasterOverviewAssignment' }
+        videoflyer:
+          type: array
+          description: The assigned video flyers.
+          items: { $ref: '#/components/schemas/VideoflyerOverviewAssignment' }
+    SlotOverview:
+      type: object
+      description: The capacities of one slot, without the appointments.
+      properties:
+        time: { $ref: '#/components/schemas/Time' }
+        tandemTotal: { type: integer, format: int32, description: "Tandem capacity.", example: 4 }
+        tandemBooked: { type: integer, format: int32, description: "Booked tandems.", example: 2 }
+        tandemAvailable: { type: integer, format: int32, description: "Free tandems.", example: 2 }
+        picOrVidTotal: { type: integer, format: int32, description: "Picture OR video capacity.", example: 2 }
+        picOrVidBooked: { type: integer, format: int32, description: "Booked picOrVid.", example: 1 }
+        picOrVidAvailable: { type: integer, format: int32, description: "Free picOrVid.", example: 1 }
+        picAndVidTotal: { type: integer, format: int32, description: "Picture AND video capacity.", example: 1 }
+        picAndVidBooked: { type: integer, format: int32, description: "Booked picAndVid.", example: 0 }
+        picAndVidAvailable: { type: integer, format: int32, description: "Free picAndVid.", example: 1 }
+        handcamTotal: { type: integer, format: int32, description: "Handcam capacity.", example: 1 }
+        handcamBooked: { type: integer, format: int32, description: "Booked handcam.", example: 0 }
+        handcamAvailable: { type: integer, format: int32, description: "Free handcam.", example: 1 }
+
+    # ------------------------------------------------------------ assignments
+    Assignment:
+      type: object
+      description: Whether and when a crew member works on a jumpday.
+      properties:
+        assigned: { type: boolean, description: "Whether the crew member is assigned.", example: true }
+        allday: { type: boolean, description: "`true`: the whole day; `false`: from `from` to `to`.", example: false }
+        note:
+          type: string
+          nullable: true
+          description: A note, e.g. "only until lunch".
+          example: Only until 14:00
+        from:
+          type: string
+          nullable: true
+          pattern: '^[0-9]{2}:[0-9]{2}$'
+          description: Start time if not all day, `HH:mm`.
+          example: "10:00"
+        to:
+          type: string
+          nullable: true
+          pattern: '^[0-9]{2}:[0-9]{2}$'
+          description: End time if not all day, `HH:mm`.
+          example: "14:00"
+    TandemmasterAssignment:
+      description: An assignment of a tandem master to a jumpday.
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          properties:
+            flyer: { $ref: '#/components/schemas/Tandemmaster' }
+    VideoflyerAssignment:
+      description: An assignment of a video flyer to a jumpday.
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          properties:
+            flyer: { $ref: '#/components/schemas/Videoflyer' }
+    TandemmasterOverviewAssignment:
+      description: An assignment in the crew overview, without contact data.
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          properties:
+            flyer: { $ref: '#/components/schemas/TandemmasterOverview' }
+    VideoflyerOverviewAssignment:
+      description: An assignment in the crew overview, without contact data.
+      allOf:
+        - $ref: '#/components/schemas/Assignment'
+        - type: object
+          properties:
+            flyer: { $ref: '#/components/schemas/VideoflyerOverview' }
+    AssignmentsByDate:
+      type: object
+      nullable: true
+      description: Assignments keyed by jumpday date (`YYYY-MM-DD`).
+      additionalProperties: { $ref: '#/components/schemas/Assignment' }
+      example:
+        "2027-05-15": { assigned: true, allday: true, note: null, from: null, to: null }
+        "2027-05-16": { assigned: false, allday: true, note: null, from: null, to: null }
+
+    # ------------------------------------------------------------ crew
+    TandemmasterInput:
+      type: object
+      description: The master data of a tandem master.
+      required: [firstName, lastName]
+      properties:
+        firstName: { type: string, description: "First name.", example: "Stefan" }
+        lastName: { type: string, description: "Last name.", example: "Muster" }
+        email:
+          type: string
+          nullable: true
+          description: Email address; it links the Auth0 user to this tandem master.
+          example: stefan.muster@example.com
+        tel: { type: string, nullable: true, description: "Phone number.", example: "0170 1234567" }
+        favorite: { type: boolean, description: "Shown first in lists.", example: false }
+        handcam: { type: boolean, description: "Whether the tandem master can jump with handcam.", example: true }
+    Tandemmaster:
+      description: A tandem master.
+      allOf:
+        - type: object
+          properties:
+            id: { type: string, readOnly: true, description: "Id, assigned by the server.", example: "6b34d017dd7af4f365a01e02" }
+        - $ref: '#/components/schemas/TandemmasterInput'
+    TandemmasterDetailsInput:
+      description: A tandem master with assignments to apply.
+      allOf:
+        - $ref: '#/components/schemas/TandemmasterInput'
+        - type: object
+          properties:
+            assignments: { $ref: '#/components/schemas/AssignmentsByDate' }
+    TandemmasterDetails:
+      description: A tandem master with the assignments from today on.
+      allOf:
+        - $ref: '#/components/schemas/Tandemmaster'
+        - type: object
+          properties:
+            assignments: { $ref: '#/components/schemas/AssignmentsByDate' }
+    TandemmasterOverview:
+      type: object
+      description: A tandem master in the crew overview, without contact data.
+      properties:
+        id: { type: string, description: "Id.", example: "6b34d017dd7af4f365a01e02" }
+        firstName: { type: string, description: "First name.", example: "Stefan" }
+        lastName: { type: string, description: "Last name.", example: "Muster" }
+        handcam: { type: boolean, description: "Whether the tandem master can jump with handcam.", example: true }
+    VideoflyerInput:
+      type: object
+      description: The master data of a video flyer.
+      required: [firstName, lastName]
+      properties:
+        firstName: { type: string, description: "First name.", example: "Vera" }
+        lastName: { type: string, description: "Last name.", example: "Kamera" }
+        email:
+          type: string
+          nullable: true
+          description: Email address; it links the Auth0 user to this video flyer.
+          example: vera.kamera@example.com
+        tel: { type: string, nullable: true, description: "Phone number.", example: "0171 7654321" }
+        favorite: { type: boolean, description: "Shown first in lists.", example: false }
+        picAndVid: { type: boolean, description: "Whether the video flyer does picture AND video.", example: true }
+    Videoflyer:
+      description: A video flyer.
+      allOf:
+        - type: object
+          properties:
+            id: { type: string, readOnly: true, description: "Id, assigned by the server.", example: "6b34d017dd7af4f365a01e03" }
+        - $ref: '#/components/schemas/VideoflyerInput'
+    VideoflyerDetailsInput:
+      description: A video flyer with assignments to apply.
+      allOf:
+        - $ref: '#/components/schemas/VideoflyerInput'
+        - type: object
+          properties:
+            assignments: { $ref: '#/components/schemas/AssignmentsByDate' }
+    VideoflyerDetails:
+      description: A video flyer with the assignments from today on.
+      allOf:
+        - $ref: '#/components/schemas/Videoflyer'
+        - type: object
+          properties:
+            assignments: { $ref: '#/components/schemas/AssignmentsByDate' }
+    VideoflyerOverview:
+      type: object
+      description: A video flyer in the crew overview, without contact data.
+      properties:
+        id: { type: string, description: "Id.", example: "6b34d017dd7af4f365a01e03" }
+        firstName: { type: string, description: "First name.", example: "Vera" }
+        lastName: { type: string, description: "Last name.", example: "Kamera" }
+
+    # ------------------------------------------------------------ settings
+    SettingsInput:
+      type: object
+      description: All settings of the dropzone.
+      properties:
+        adminSettings: { $ref: '#/components/schemas/AdminSettings' }
+        commonSettings: { $ref: '#/components/schemas/CommonSettings' }
+        languageSettings:
+          type: object
+          nullable: true
+          description: Texts and contact data per language code (`de`, `en`, ...).
+          additionalProperties: { $ref: '#/components/schemas/LanguageSettings' }
+    Settings:
+      description: All settings of the dropzone, with the document id.
+      allOf:
+        - type: object
+          properties:
+            id: { type: string, nullable: true, description: "Id of the settings document.", example: "6b34d017dd7af4f365a01e01" }
+        - $ref: '#/components/schemas/SettingsInput'
+    AdminSettings:
+      type: object
+      nullable: true
+      description: Defaults for creating jumpdays in the admin UI.
+      properties:
+        tandemsFrom: { type: string, nullable: true, pattern: '^[0-9]{2}:[0-9]{2}$', description: "First slot time, `HH:mm`.", example: "10:00" }
+        tandemsTo: { type: string, nullable: true, pattern: '^[0-9]{2}:[0-9]{2}$', description: "Last slot time, `HH:mm`.", example: "18:00" }
+        interval: { type: string, nullable: true, description: "Time between slots, `H:mm`.", example: "1:30" }
+        tandemCount: { type: integer, format: int32, description: "Tandem capacity per slot.", example: 5 }
+        picOrVidCount: { type: integer, format: int32, description: "picOrVid capacity per slot.", example: 2 }
+        picAndVidCount: { type: integer, format: int32, description: "picAndVid capacity per slot.", example: 0 }
+        handcamCount: { type: integer, format: int32, description: "Handcam capacity per slot.", example: 0 }
+        bccMail: { type: string, nullable: true, description: "Address that gets a blind copy of every customer mail.", example: "" }
+    CommonSettings:
+      type: object
+      nullable: true
+      description: Settings that apply to all languages.
+      properties:
+        selfAssignmentMode: { $ref: '#/components/schemas/SelfAssignmentMode' }
+        picAndVidEnabled: { type: boolean, description: "Whether customers can book picture AND video.", example: true }
+    SelfAssignmentMode:
+      type: string
+      enum: [READONLY, NODELETE, WRITE_DELETE]
+      description: |
+        What tandem masters and video flyers may change about their own assignments:
+        - `READONLY`: nothing
+        - `NODELETE`: add, but not remove
+        - `WRITE_DELETE`: add and remove
+      example: NODELETE
+    LanguageSettings:
+      type: object
+      description: Texts and contact data for one language.
+      properties:
+        dropzone: { $ref: '#/components/schemas/Dropzone' }
+        faq:
+          type: array
+          nullable: true
+          description: The FAQ, sorted by `id`.
+          items: { $ref: '#/components/schemas/Faq' }
+        homepageHint: { type: string, nullable: true, description: "HTML hint on the booking page.", example: "<p>Bitte bringt feste Schuhe mit.</p>" }
+        homepageHintTitle: { type: string, nullable: true, description: "Title of the hint.", example: "Hinweis" }
+        additionalReminderHint: { type: string, nullable: true, description: "HTML added to the reminder mail.", example: "<p>Bitte denkt an euren Ausweis.</p>" }
+    Dropzone:
+      type: object
+      nullable: true
+      description: Contact data and links of the dropzone.
+      properties:
+        name: { type: string, description: "Name of the dropzone.", example: "Fallschirmsportzentrum Haßfurt" }
+        email: { type: string, description: "Contact email.", example: "info@example.com" }
+        phone: { type: string, description: "Landline.", example: "09521 123456" }
+        mobile: { type: string, description: "Mobile number.", example: "0170 9876543" }
+        priceListUrl: { type: string, description: "Link to the price list; empty if none.", example: "https://example.com/preise" }
+        transportationAgreementUrl: { type: string, description: "Link to the transportation agreement; empty if none.", example: "" }
+        bookingSuccessUrl:
+          type: string
+          description: |
+            Page the webapp redirects customers to after a booking; empty means no redirect.
+            Not validated by the server.
+          example: https://example.com/danke
+    Faq:
+      type: object
+      description: One FAQ entry.
+      required: [id, question, answer]
+      properties:
+        id: { type: integer, format: int32, description: "Sort order.", example: 1 }
+        question: { type: string, description: "The question.", example: "Wie lange dauert ein Tandemsprung?" }
+        answer: { type: string, description: "The answer (HTML).", example: "Plant etwa drei Stunden ein." }
+    PublicSettings:
+      type: object
+      description: The common settings and the texts of one language, for the booking page.
+      properties:
+        selfAssignmentMode: { $ref: '#/components/schemas/SelfAssignmentMode' }
+        picAndVidEnabled: { type: boolean, description: "Whether customers can book picture AND video.", example: true }
+        dropzone: { $ref: '#/components/schemas/Dropzone' }
+        faq:
+          type: array
+          nullable: true
+          description: The FAQ, sorted by `id`.
+          items: { $ref: '#/components/schemas/Faq' }
+        homepageHint: { type: string, nullable: true, description: "HTML hint on the booking page; empty if none.", example: "" }
+        homepageHintTitle: { type: string, nullable: true, description: "Title of the hint; empty if none.", example: "" }
+        additionalReminderHint: { type: string, nullable: true, description: "HTML added to the reminder mail; empty if none.", example: "" }
+
+    # ------------------------------------------------------------ users
+    User:
+      type: object
+      description: An Auth0 user with roles.
+      properties:
+        userId: { type: string, nullable: true, description: "Auth0 user id.", example: "auth0|6b34d0000000000000000001" }
+        email: { type: string, nullable: true, description: "Email address.", example: "stefan.muster@example.com" }
+        roles:
+          type: array
+          nullable: true
+          description: The user's roles.
+          items: { $ref: '#/components/schemas/Role' }
+    Role:
+      type: object
+      description: An Auth0 role.
+      properties:
+        id: { type: string, nullable: true, description: "Auth0 role id.", example: "rol_AbCdEf123456" }
+        name: { type: string, nullable: true, description: "Role name.", example: "Tandemmaster" }
+    UserPage:
+      type: object
+      description: One page of users.
+      properties:
+        users:
+          type: array
+          description: The users of this page.
+          items: { $ref: '#/components/schemas/User' }
+        start: { type: integer, format: int32, description: "Index of the first user of this page.", example: 0 }
+        total: { type: integer, format: int32, description: "Total number of users.", example: 23 }
+
+    # ------------------------------------------------------------ vouchers
+    LegacyVoucher:
+      type: object
+      description: A voucher from the old voucher system. All values are stored as text.
+      properties:
+        id: { type: string, nullable: true, description: "Internal id.", example: "10042" }
+        voucherId: { type: string, nullable: true, description: "Voucher number printed on the voucher.", example: "GS-2024-0042" }
+        redeemed: { type: boolean, description: "Whether it was redeemed.", example: false }
+        paid: { type: boolean, description: "Whether it was paid.", example: true }
+        productDescription: { type: string, nullable: true, description: "What was bought.", example: "Tandemsprung mit Video" }
+        value: { type: string, nullable: true, description: "Price.", example: "299.00" }
+        tax: { type: string, nullable: true, description: "Tax.", example: "47.74" }
+        paymentProvider: { type: string, nullable: true, description: "Payment provider.", example: "PayPal" }
+        transactionId: { type: string, nullable: true, description: "Payment transaction id.", example: "8AB12345CD678901E" }
+        buyDate: { type: string, nullable: true, description: "Purchase date.", example: "2024-12-01" }
+        validUntil: { type: string, nullable: true, description: "Valid until.", example: "2027-12-31" }
+        redeemDate: { type: string, nullable: true, description: "Date of redemption; empty if not redeemed.", example: "" }
+        salutation: { type: string, nullable: true, description: "Salutation.", example: "Frau" }
+        firstName: { type: string, nullable: true, description: "First name of the buyer.", example: "Lena" }
+        lastName: { type: string, nullable: true, description: "Last name of the buyer.", example: "Beispiel" }
+        street: { type: string, nullable: true, description: "Street.", example: "Hauptstraße 1" }
+        zipCode: { type: string, nullable: true, description: "Postal code.", example: "97437" }
+        city: { type: string, nullable: true, description: "City.", example: "Haßfurt" }
+        phone: { type: string, nullable: true, description: "Phone number.", example: "0151 23456789" }
+        email: { type: string, nullable: true, description: "Email address.", example: "lena.beispiel@example.com" }
