@@ -1,35 +1,30 @@
 package in.skdv.skdvinbackend.controller.api;
 
-import in.skdv.skdvinbackend.model.dto.JumpdayDTO;
-import in.skdv.skdvinbackend.model.dto.JumpdayOverviewDTO;
+import in.skdv.skdvinbackend.api.JumpdaysApi;
+import in.skdv.skdvinbackend.api.model.JumpdayDto;
+import in.skdv.skdvinbackend.api.model.JumpdayListResultDto;
+import in.skdv.skdvinbackend.api.model.JumpdayOverviewListResultDto;
+import in.skdv.skdvinbackend.api.model.JumpdayOverviewResultDto;
+import in.skdv.skdvinbackend.api.model.JumpdayResultDto;
+import in.skdv.skdvinbackend.api.model.ResultDto;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
 import in.skdv.skdvinbackend.model.mapper.JumpdayMapper;
 import in.skdv.skdvinbackend.service.IJumpdayService;
 import in.skdv.skdvinbackend.service.ITimezoneService;
-import in.skdv.skdvinbackend.util.GenericResult;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 
-
 @Slf4j
 @RestController
-@RequestMapping("/api/jumpday")
 @RequiredArgsConstructor
-@Validated
-public class JumpdayController {
+public class JumpdayController implements JumpdaysApi {
 
-    private static final String YEAR_MONTH_PATTERN = "^[0-9]{4}-[0-9]{2}$";
-    private static final String DATE_PATTERN = "^[0-9]{4}-[0-9]{2}-[0-9]{2}$";
     private static final String OVERVIEW_AUTHORITIES =
             "hasAuthority('SCOPE_tandemmaster') or hasAuthority('SCOPE_videoflyer') or hasAuthority('SCOPE_read:jumpdays')";
 
@@ -37,72 +32,73 @@ public class JumpdayController {
     private final JumpdayMapper jumpdayMapper;
     private final ITimezoneService timezoneService;
 
-    @GetMapping
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:jumpdays')")
-    public GenericResult<List<JumpdayDTO>> readJumpdays(
-            @RequestParam(required = false) @Pattern(regexp = YEAR_MONTH_PATTERN) String month) {
+    public JumpdayListResultDto readJumpdays(String month) {
         log.info("Reading jumpdays");
-        if (month != null) {
-            List<Jumpday> jumpdaysByMonth = jumpdayService.findJumpdaysByMonth(YearMonth.parse(month));
-            return new GenericResult<>(true, jumpdayMapper.toDto(jumpdaysByMonth));
-        }
-        return new GenericResult<>(true, jumpdayMapper.toDto(jumpdayService.findJumpdays()));
+        return new JumpdayListResultDto().success(true).payload(jumpdayMapper.toDto(findJumpdays(month)));
     }
 
-    @GetMapping(value = "/{jumpdayDate}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:jumpdays')")
-    public GenericResult<JumpdayDTO> readJumpday(@PathVariable @Pattern(regexp = DATE_PATTERN) String jumpdayDate) {
+    public JumpdayResultDto readJumpday(String jumpdayDate) {
         log.info("Reading jumpday {}", jumpdayDate);
         Jumpday jumpday = jumpdayService.findJumpday(LocalDate.parse(jumpdayDate));
-        return new GenericResult<>(true, jumpdayMapper.toDto(jumpday));
+        return result(jumpday);
     }
 
     /**
      * Read-only jumpday overview for weekend planning. Contains slot capacities and
      * assigned crew names, but no customer data and no crew contact data.
      */
-    @GetMapping("/overview")
+    @Override
     @PreAuthorize(OVERVIEW_AUTHORITIES)
-    public GenericResult<List<JumpdayOverviewDTO>> readJumpdaysOverview(
-            @RequestParam(required = false) @Pattern(regexp = YEAR_MONTH_PATTERN) String month) {
+    public JumpdayOverviewListResultDto readJumpdaysOverview(String month) {
         log.info("Reading jumpday overview");
-        if (month != null) {
-            List<Jumpday> jumpdaysByMonth = jumpdayService.findJumpdaysByMonth(YearMonth.parse(month));
-            return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpdaysByMonth));
-        }
-        return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpdayService.findJumpdays()));
+        return new JumpdayOverviewListResultDto().success(true).payload(jumpdayMapper.toOverviewDto(findJumpdays(month)));
     }
 
-    @GetMapping(value = "/overview/{jumpdayDate}")
+    @Override
     @PreAuthorize(OVERVIEW_AUTHORITIES)
-    public GenericResult<JumpdayOverviewDTO> readJumpdayOverview(@PathVariable @Pattern(regexp = DATE_PATTERN) String jumpdayDate) {
+    public JumpdayOverviewResultDto readJumpdayOverview(String jumpdayDate) {
         log.info("Reading jumpday overview {}", jumpdayDate);
         Jumpday jumpday = jumpdayService.findJumpday(LocalDate.parse(jumpdayDate));
-        return new GenericResult<>(true, jumpdayMapper.toOverviewDto(jumpday));
+        return new JumpdayOverviewResultDto().success(true).payload(jumpdayMapper.toOverviewDto(jumpday));
     }
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_create:jumpdays')")
-    public GenericResult<JumpdayDTO> addJumpday(@RequestBody @Valid JumpdayDTO input) {
+    public JumpdayResultDto addJumpday(JumpdayDto input) {
         log.info("Adding jumpday {}", input);
         Jumpday result = jumpdayService.saveJumpday(jumpdayMapper.toEntity(input, timezoneService.getZoneId()));
-        return new GenericResult<>(true, jumpdayMapper.toDto(result));
+        return result(result);
     }
 
-    @PutMapping(value = "/{jumpdayDate}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_update:jumpdays')")
-    public GenericResult<JumpdayDTO> updateJumpday(@PathVariable @Pattern(regexp = DATE_PATTERN) String jumpdayDate, @RequestBody @Valid JumpdayDTO input) {
+    public JumpdayResultDto updateJumpday(String jumpdayDate, JumpdayDto input) {
         log.info("Updating jumpday {}, {}", jumpdayDate, input);
-        Jumpday updatedJumpday = jumpdayService.updateJumpday(LocalDate.parse(jumpdayDate), jumpdayMapper.toEntity(input, timezoneService.getZoneId()));
-        return new GenericResult<>(true, jumpdayMapper.toDto(updatedJumpday));
+        Jumpday updatedJumpday = jumpdayService.updateJumpday(LocalDate.parse(jumpdayDate),
+                jumpdayMapper.toEntity(input, timezoneService.getZoneId()));
+        return result(updatedJumpday);
     }
 
-    @DeleteMapping(value = "/{jumpdayDate}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_update:jumpdays')")
-    public GenericResult<Void> deleteJumpday(@PathVariable @Pattern(regexp = DATE_PATTERN)  String jumpdayDate) {
+    public ResultDto deleteJumpday(String jumpdayDate) {
         log.info("Deleting jumpday {}", jumpdayDate);
         jumpdayService.deleteJumpday(LocalDate.parse(jumpdayDate));
-        return new GenericResult<>(true);
+        return new ResultDto().success(true);
+    }
+
+    private List<Jumpday> findJumpdays(String month) {
+        if (month != null) {
+            return jumpdayService.findJumpdaysByMonth(YearMonth.parse(month));
+        }
+        return jumpdayService.findJumpdays();
+    }
+
+    private JumpdayResultDto result(Jumpday jumpday) {
+        return new JumpdayResultDto().success(true).payload(jumpdayMapper.toDto(jumpday));
     }
 }

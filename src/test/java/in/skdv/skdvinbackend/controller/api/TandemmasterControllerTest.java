@@ -5,7 +5,7 @@ import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDetailsDTO;
+import in.skdv.skdvinbackend.api.model.TandemmasterDetailsDto;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
 import in.skdv.skdvinbackend.model.entity.Tandemmaster;
 import in.skdv.skdvinbackend.model.entity.TandemmasterDetails;
@@ -250,7 +250,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
 
         SimpleAssignment simpleAssignment = new SimpleAssignment(true);
         simpleAssignment.setNote("Example note");
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), simpleAssignment));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), simpleAssignment)));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 
@@ -277,7 +277,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
         Tandemmaster tandemmaster = tandemmasterRepository.save(ModelMockHelper.createTandemmaster());
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 
@@ -292,7 +292,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
     @Test
     void testAssignTandemmaster_NotFound() throws Exception {
         Tandemmaster tandemmaster = tandemmasterRepository.save(ModelMockHelper.createTandemmaster());
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 
@@ -313,7 +313,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
 
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 
@@ -335,7 +335,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
 
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 
@@ -364,7 +364,7 @@ class TandemmasterControllerTest extends AbstractSkdvinTest {
         Tandemmaster tandemmaster = tandemmasterRepository.save(ModelMockHelper.createTandemmaster());
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
-        TandemmasterDetailsDTO tandemmasterDetailsDTO = mapper.toDetailsDto(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        TandemmasterDetailsDto tandemmasterDetailsDTO = mapper.toDto(mapper.toDetails(tandemmaster, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String tandemmasterJson = json(tandemmasterDetailsDTO);
 

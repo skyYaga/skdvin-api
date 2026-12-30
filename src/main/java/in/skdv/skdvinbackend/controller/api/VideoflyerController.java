@@ -1,108 +1,101 @@
 package in.skdv.skdvinbackend.controller.api;
 
+import in.skdv.skdvinbackend.api.VideoFlyersApi;
+import in.skdv.skdvinbackend.api.model.ResultDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsInputDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsResultDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerInputDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerListResultDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerResultDto;
 import in.skdv.skdvinbackend.config.Claims;
 import in.skdv.skdvinbackend.exception.ErrorMessage;
 import in.skdv.skdvinbackend.exception.InvalidRequestException;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsInputDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerInputDTO;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
 import in.skdv.skdvinbackend.model.entity.VideoflyerDetails;
 import in.skdv.skdvinbackend.model.mapper.VideoflyerMapper;
 import in.skdv.skdvinbackend.service.IVideoflyerService;
-import in.skdv.skdvinbackend.util.GenericResult;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/videoflyer")
 @RequiredArgsConstructor
-public class VideoflyerController {
+public class VideoflyerController implements VideoFlyersApi {
 
-    private final VideoflyerMapper videoflyerMapper;
     private final IVideoflyerService videoflyerService;
+    private final VideoflyerMapper videoflyerMapper;
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_create:videoflyer')")
-    public GenericResult<VideoflyerDTO> addVideoflyer(@RequestBody @Valid VideoflyerDTO input) {
+    public VideoflyerResultDto addVideoflyer(VideoflyerDto input) {
         log.info("Adding videoflyer {}", input);
-        Videoflyer convertedInput = videoflyerMapper.toEntity(input);
-        Videoflyer videoflyer = videoflyerService.save(convertedInput);
-        return new GenericResult<>(true, videoflyerMapper.toDto(videoflyer));
+        Videoflyer videoflyer = videoflyerService.save(videoflyerMapper.toEntity(input));
+        return new VideoflyerResultDto().success(true).payload(videoflyerMapper.toDto(videoflyer));
     }
 
-    @GetMapping
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:videoflyer')")
-    public GenericResult<List<VideoflyerDTO>> getAllVideoflyers() {
+    public VideoflyerListResultDto getAllVideoflyers() {
         log.info("Getting all videoflyers");
         List<Videoflyer> videoflyers = videoflyerService.findAll();
-        return new GenericResult<>(true, videoflyerMapper.toDto(videoflyers));
+        return new VideoflyerListResultDto().success(true).payload(videoflyerMapper.toDto(videoflyers));
     }
 
-    @GetMapping(value = "/{id}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:videoflyer')")
-    public GenericResult<VideoflyerDetailsDTO> getVideoflyer(@PathVariable String id) {
+    public VideoflyerDetailsResultDto getVideoflyer(String id) {
         log.info("Getting videoflyer by id {}", id);
         VideoflyerDetails videoflyer = videoflyerService.getById(id);
-        return new GenericResult<>(true, videoflyerMapper.toDto(videoflyer));
+        return new VideoflyerDetailsResultDto().success(true).payload(videoflyerMapper.toDto(videoflyer));
     }
 
-    @GetMapping(value = "/me")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_videoflyer')")
-    public GenericResult<VideoflyerDetailsDTO> getMeVideoflyer() {
+    public VideoflyerDetailsResultDto getMeVideoflyer() {
         log.info("Getting me videoflyer");
         VideoflyerDetails videoflyer = videoflyerService.getByEmail(Claims.getEmail());
-        return new GenericResult<>(true, videoflyerMapper.toDto(videoflyer));
+        return new VideoflyerDetailsResultDto().success(true).payload(videoflyerMapper.toDto(videoflyer));
     }
 
-    @PatchMapping(value = "/me/assign")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_videoflyer')")
-    public GenericResult<Void> selfAssignVideoflyerToJumpdays(@RequestBody @Valid VideoflyerDetailsDTO input) {
+    public ResultDto selfAssignVideoflyerToJumpdays(VideoflyerDetailsDto input) {
         log.info("Self assigning videoflyer to jumpdays {}", input);
         if (input.getEmail() == null || !input.getEmail().equals(Claims.getEmail())) {
             log.error("Input email doesn't match claims email");
             throw new InvalidRequestException(ErrorMessage.SELFASSIGNMENT_NODELETE);
         }
-
         videoflyerService.assignVideoflyer(videoflyerMapper.toEntity(input), true);
-        return new GenericResult<>(true);
+        return new ResultDto().success(true);
     }
 
-    @PutMapping(value = "/{id}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_update:videoflyer')")
-    public GenericResult<VideoflyerDTO> updateVideoflyer(@PathVariable String id, @RequestBody @Valid VideoflyerInputDTO input) {
+    public VideoflyerResultDto updateVideoflyer(String id, VideoflyerInputDto input) {
         log.info("Updating videoflyer {}: {}", id, input);
         Videoflyer savedVideoflyer = videoflyerService.updateVideoflyer(videoflyerMapper.toEntity(id, input));
-        return new GenericResult<>(true, videoflyerMapper.toDto(savedVideoflyer));
+        return new VideoflyerResultDto().success(true).payload(videoflyerMapper.toDto(savedVideoflyer));
     }
 
-    @DeleteMapping(value = "/{id}")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_delete:videoflyer')")
-    public GenericResult<Void> deleteVideoflyer(@PathVariable String id) {
+    public ResultDto deleteVideoflyer(String id) {
         log.info("Deleting videoflyer {}", id);
         videoflyerService.delete(id);
-        return new GenericResult<>(true);
+        return new ResultDto().success(true);
     }
 
-
-    @PatchMapping(value = "/{id}/assign")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_update:videoflyer')")
-    public GenericResult<Void> assignVideoflyerToJumpdays(
-            @PathVariable @NotNull @Valid String id,
-            @RequestBody @Valid VideoflyerDetailsInputDTO input) {
+    public ResultDto assignVideoflyerToJumpdays(String id, VideoflyerDetailsInputDto input) {
         log.info("Assigning videoflyer {} to jumpdays {}", id, input);
         videoflyerService.assignVideoflyer(videoflyerMapper.toEntity(id, input), false);
-        return new GenericResult<>(true);
+        return new ResultDto().success(true);
     }
-
 }

@@ -3,7 +3,7 @@ package in.skdv.skdvinbackend;
 import in.skdv.skdvinbackend.model.common.AbstractFlyer;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
 import in.skdv.skdvinbackend.model.domain.PublicSettings;
-import in.skdv.skdvinbackend.model.dto.*;
+import in.skdv.skdvinbackend.api.model.*;
 import in.skdv.skdvinbackend.model.entity.*;
 import in.skdv.skdvinbackend.model.entity.settings.*;
 import in.skdv.skdvinbackend.model.entity.voucher.legacy.LegacyVoucherDocument;
@@ -18,15 +18,17 @@ import java.util.*;
 public class ModelMockHelper {
 
     private static final ZoneId zoneId = ZoneId.of("Europe/Berlin");
-    private static final VideoflyerMapper VIDEOFLYER_MAPPER = new VideoflyerMapperImpl();
-    private static final TandemmasterMapper TANDEMMASTER_MAPPER = new TandemmasterMapperImpl();
-    private static final JumpdayMapper JUMPDAY_MAPPER = new JumpdayMapperImpl(new AssignmentMapperImpl(VIDEOFLYER_MAPPER, TANDEMMASTER_MAPPER));
-    private static final SettingsMapper SETTINGS_MAPPER = new SettingsMapperImpl();
-    private static final AppointmentMapper APPOINTMENT_MAPPER = new AppointmentMapperImpl();
+    private static final ApiTypeMapper API_TYPE_MAPPER = new ApiTypeMapperImpl();
+    private static final VideoflyerMapper VIDEOFLYER_MAPPER = new VideoflyerMapperImpl(API_TYPE_MAPPER);
+    private static final TandemmasterMapper TANDEMMASTER_MAPPER = new TandemmasterMapperImpl(API_TYPE_MAPPER);
+    private static final AppointmentMapper APPOINTMENT_MAPPER = new AppointmentMapperImpl(API_TYPE_MAPPER);
+    private static final JumpdayMapper JUMPDAY_MAPPER = new JumpdayMapperImpl(API_TYPE_MAPPER,
+            new AssignmentMapperImpl(API_TYPE_MAPPER, VIDEOFLYER_MAPPER, TANDEMMASTER_MAPPER), APPOINTMENT_MAPPER);
+    private static final SettingsMapper SETTINGS_MAPPER = new SettingsMapperImpl(API_TYPE_MAPPER);
 
     public static final String DZ_EMAIL = "dz@example.com";
 
-    public static AppointmentDTO createAppointmentDto() {
+    public static AppointmentDto createAppointmentDto() {
         return APPOINTMENT_MAPPER.toDto(createSingleAppointment());
     }
 
@@ -104,7 +106,7 @@ public class ModelMockHelper {
         return jumpday;
     }
 
-    public static JumpdayDTO createJumpdayDto() {
+    public static JumpdayDto createJumpdayDto() {
         return JUMPDAY_MAPPER.toDto(createJumpday());
     }
 
@@ -112,7 +114,7 @@ public class ModelMockHelper {
         return createJumpday(LocalDate.now());
     }
 
-    public static TandemmasterDTO createTandemmasterDto() {
+    public static TandemmasterDto createTandemmasterDto() {
         return TANDEMMASTER_MAPPER.toDto(createTandemmaster());
     }
 
@@ -127,7 +129,7 @@ public class ModelMockHelper {
         return tandemmaster;
     }
 
-    public static VideoflyerDTO createVideoflyerDto() {
+    public static VideoflyerDto createVideoflyerDto() {
         return VIDEOFLYER_MAPPER.toDto(createVideoflyer());
     }
 
@@ -154,6 +156,12 @@ public class ModelMockHelper {
         return jumpers;
     }
 
+    public static List<JumperDto> createJumperDtos(int tandemCount) {
+        return createJumpers(tandemCount).stream()
+                .map(j -> new JumperDto().firstName(j.getFirstName()).lastName(j.getLastName()).dateOfBirth(j.getDateOfBirth()))
+                .toList();
+    }
+
     public static <T extends AbstractFlyer> Assignment<T> createAssignment(T flyer) {
         Assignment<T> assignment = new Assignment<>();
         assignment.setAssigned(true);
@@ -162,7 +170,7 @@ public class ModelMockHelper {
         return assignment;
     }
 
-    public static SettingsDTO createSettingsDto() {
+    public static SettingsDto createSettingsDto() {
         return SETTINGS_MAPPER.toDto(createSettings(Locale.GERMAN));
     }
 

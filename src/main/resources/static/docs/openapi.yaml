@@ -52,6 +52,8 @@ info:
       including the verification token.
     - `PUT /api/users` answers `204 No Content` but still sends the envelope as body.
     - `PATCH /api/legacy-voucher/{id}/redeem` answers `500` (not `409`) for an already redeemed voucher.
+    - `GET /api/settings/common` always returns `homepageHint`, `homepageHintTitle` and
+      `additionalReminderHint` as `""`, whatever is configured.
   contact:
     name: skdvin
     url: https://github.com/skyYaga/skdvin-api
@@ -373,7 +375,7 @@ paths:
       summary: Find free slots for a booking
       description: |
         Public. Returns the days and times that still have enough capacity for the requested
-        booking. All four counts are required (use `0` for none).
+        booking. A count that is left out counts as `0`.
 
         If nothing is free, the answer is `200` with `success: false` and a localized `message`
         (not an error status).
@@ -382,24 +384,24 @@ paths:
       parameters:
         - name: tandem
           in: query
-          required: true
+          required: false
           description: Number of tandem jumps.
-          schema: { type: integer, format: int32, example: 2 }
+          schema: { type: integer, format: int32, default: 0, example: 2 }
         - name: picOrVid
           in: query
-          required: true
+          required: false
           description: Number of picture OR video packages.
-          schema: { type: integer, format: int32, example: 1 }
+          schema: { type: integer, format: int32, default: 0, example: 1 }
         - name: picAndVid
           in: query
-          required: true
+          required: false
           description: Number of picture AND video packages.
-          schema: { type: integer, format: int32, example: 0 }
+          schema: { type: integer, format: int32, default: 0, example: 0 }
         - name: handcam
           in: query
-          required: true
+          required: false
           description: Number of handcam packages.
-          schema: { type: integer, format: int32, example: 0 }
+          schema: { type: integer, format: int32, default: 0, example: 0 }
       responses:
         '200':
           description: "Free slots, or `success: false` with a message if nothing is free."
@@ -1719,7 +1721,7 @@ components:
     Appointment:
       type: object
       description: A booking of one or more tandem jumps in one slot.
-      required: [date, customer, tandem, picOrVid, picAndVid, handcam]
+      required: [date, customer, tandem]
       properties:
         appointmentId:
           type: integer
@@ -1743,17 +1745,23 @@ components:
         picOrVid:
           type: integer
           format: int32
-          description: Number of picture OR video packages.
+          nullable: true
+          default: 0
+          description: Number of picture OR video packages. `null` or missing counts as 0.
           example: 1
         picAndVid:
           type: integer
           format: int32
-          description: Number of picture AND video packages.
+          nullable: true
+          default: 0
+          description: Number of picture AND video packages. `null` or missing counts as 0.
           example: 0
         handcam:
           type: integer
           format: int32
-          description: Number of handcam packages.
+          nullable: true
+          default: 0
+          description: Number of handcam packages. `null` or missing counts as 0.
           example: 0
         state:
           $ref: '#/components/schemas/AppointmentState'
@@ -1833,27 +1841,28 @@ components:
           $ref: '#/components/schemas/AppointmentState'
     Customer:
       type: object
-      description: The person who booked, and the guest jumpers.
-      required: [firstName, lastName, tel, zip, city, email, jumpers]
+      description: |
+        The person who booked, and the guest jumpers. Customer bookings need all fields and one jumper per
+        tandem (checked by the booking logic, not by schema validation); admin bookings can leave them out.
       properties:
-        firstName: { type: string, description: "First name.", example: "Lena" }
-        lastName: { type: string, description: "Last name.", example: "Beispiel" }
-        tel: { type: string, description: "Phone number.", example: "0151 23456789" }
-        zip: { type: string, description: "Postal code.", example: "97437" }
-        city: { type: string, description: "City.", example: "Haßfurt" }
-        email: { type: string, description: "Email address; mails go here.", example: "lena.beispiel@example.com" }
+        firstName: { type: string, nullable: true, description: "First name.", example: "Lena" }
+        lastName: { type: string, nullable: true, description: "Last name.", example: "Beispiel" }
+        tel: { type: string, nullable: true, description: "Phone number.", example: "0151 23456789" }
+        zip: { type: string, nullable: true, description: "Postal code.", example: "97437" }
+        city: { type: string, nullable: true, description: "City.", example: "Haßfurt" }
+        email: { type: string, nullable: true, description: "Email address; mails go here.", example: "lena.beispiel@example.com" }
         jumpers:
           type: array
+          nullable: true
           description: One entry per tandem jump.
           items: { $ref: '#/components/schemas/Jumper' }
     Jumper:
       type: object
       description: A tandem guest.
-      required: [firstName, lastName, dateOfBirth]
       properties:
-        firstName: { type: string, description: "First name.", example: "Jonas" }
-        lastName: { type: string, description: "Last name.", example: "Beispiel" }
-        dateOfBirth: { type: string, format: date, description: "Date of birth.", example: "1988-09-30" }
+        firstName: { type: string, nullable: true, description: "First name.", example: "Jonas" }
+        lastName: { type: string, nullable: true, description: "Last name.", example: "Beispiel" }
+        dateOfBirth: { type: string, format: date, nullable: true, description: "Date of birth.", example: "1988-09-30" }
         voucher: { type: boolean, description: "Whether the jump is paid with a voucher.", example: true }
     FreeSlot:
       type: object
@@ -2227,11 +2236,10 @@ components:
     Faq:
       type: object
       description: One FAQ entry.
-      required: [id, question, answer]
       properties:
         id: { type: integer, format: int32, description: "Sort order.", example: 1 }
-        question: { type: string, description: "The question.", example: "Wie lange dauert ein Tandemsprung?" }
-        answer: { type: string, description: "The answer (HTML).", example: "Plant etwa drei Stunden ein." }
+        question: { type: string, nullable: true, description: "The question.", example: "Wie lange dauert ein Tandemsprung?" }
+        answer: { type: string, nullable: true, description: "The answer (HTML).", example: "Plant etwa drei Stunden ein." }
     PublicSettings:
       type: object
       description: The common settings and the texts of one language, for the booking page.
@@ -2244,9 +2252,9 @@ components:
           nullable: true
           description: The FAQ, sorted by `id`.
           items: { $ref: '#/components/schemas/Faq' }
-        homepageHint: { type: string, nullable: true, description: "HTML hint on the booking page; empty if none.", example: "" }
-        homepageHintTitle: { type: string, nullable: true, description: "Title of the hint; empty if none.", example: "" }
-        additionalReminderHint: { type: string, nullable: true, description: "HTML added to the reminder mail; empty if none.", example: "" }
+        homepageHint: { type: string, nullable: true, description: "Always empty here (known quirk); the configured hint is in `Settings`.", example: "" }
+        homepageHintTitle: { type: string, nullable: true, description: "Always empty here (known quirk).", example: "" }
+        additionalReminderHint: { type: string, nullable: true, description: "Always empty here (known quirk).", example: "" }
 
     # ------------------------------------------------------------ users
     User:

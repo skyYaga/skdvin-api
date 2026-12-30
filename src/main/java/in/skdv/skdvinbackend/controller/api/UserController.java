@@ -1,50 +1,43 @@
 package in.skdv.skdvinbackend.controller.api;
 
-import in.skdv.skdvinbackend.model.common.user.UserListResult;
-import in.skdv.skdvinbackend.model.dto.RoleDTO;
-import in.skdv.skdvinbackend.model.dto.UserDTO;
+import in.skdv.skdvinbackend.api.UsersApi;
+import in.skdv.skdvinbackend.api.model.ResultDto;
+import in.skdv.skdvinbackend.api.model.RoleListResultDto;
+import in.skdv.skdvinbackend.api.model.UserDto;
+import in.skdv.skdvinbackend.api.model.UserPageResultDto;
+import in.skdv.skdvinbackend.model.mapper.UserMapper;
 import in.skdv.skdvinbackend.service.IUserService;
-import in.skdv.skdvinbackend.util.GenericResult;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
+import org.springframework.web.bind.annotation.RestController;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/users")
 @RequiredArgsConstructor
-public class UserController {
+public class UserController implements UsersApi {
 
     private final IUserService userService;
+    private final UserMapper userMapper;
 
-    @GetMapping
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:users')")
-    public GenericResult<UserListResult> getAllUsers(
-            @RequestParam(value = "page", defaultValue = "0") Integer pageNumber,
-            @RequestParam(value = "per_page", defaultValue = "5") Integer amountPerPage) {
-        log.info("Getting users page {}, perPage: {}", pageNumber, amountPerPage);
-        UserListResult userList = userService.getUsers(pageNumber, amountPerPage);
-        return new GenericResult<>(true, userList);
+    public UserPageResultDto getAllUsers(Integer page, Integer perPage) {
+        log.info("Getting users page {}, perPage: {}", page, perPage);
+        return new UserPageResultDto().success(true).payload(userMapper.toDto(userService.getUsers(page, perPage)));
     }
 
-    @PutMapping
-    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_update:users')")
-    public GenericResult<Void> updateUser(@RequestBody @Valid UserDTO input) {
-        userService.updateUser(input);
-        return new GenericResult<>(true);
+    public ResultDto updateUser(UserDto input) {
+        userService.updateUser(userMapper.toUser(input));
+        return new ResultDto().success(true);
     }
 
-    @GetMapping("/roles")
+    @Override
     @PreAuthorize("hasAuthority('SCOPE_read:users')")
-    public GenericResult<List<RoleDTO>> getRoles() {
+    public RoleListResultDto getRoles() {
         log.info("Getting roles");
-        List<RoleDTO> roles = userService.getRoles();
-        return new GenericResult<>(true, roles);
+        return new RoleListResultDto().success(true).payload(userMapper.toDto(userService.getRoles()));
     }
 }

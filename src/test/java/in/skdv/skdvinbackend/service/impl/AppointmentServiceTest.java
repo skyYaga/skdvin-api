@@ -9,7 +9,7 @@ import in.skdv.skdvinbackend.exception.NotFoundException;
 import in.skdv.skdvinbackend.model.common.FreeSlot;
 import in.skdv.skdvinbackend.model.common.GroupSlot;
 import in.skdv.skdvinbackend.model.common.SlotQuery;
-import in.skdv.skdvinbackend.model.dto.AppointmentDTO;
+import in.skdv.skdvinbackend.api.model.AppointmentDto;
 import in.skdv.skdvinbackend.model.entity.*;
 import in.skdv.skdvinbackend.model.mapper.AppointmentMapper;
 import in.skdv.skdvinbackend.repository.EmailOutboxRepository;
@@ -303,7 +303,7 @@ class AppointmentServiceTest extends AbstractSkdvinTest {
         appointment.setLang(Locale.ENGLISH.getLanguage());
         Appointment oldAppointment = appointmentService.saveAppointment(appointment);
 
-        AppointmentDTO appointmentDTO = appointmentMapper.toDto(oldAppointment);
+        AppointmentDto appointmentDTO = appointmentMapper.toDto(oldAppointment);
         LocaleContextHolder.setLocale(Locale.GERMAN);
         Appointment appointmentToUpdate = appointmentMapper.toEntity(appointmentDTO);
 

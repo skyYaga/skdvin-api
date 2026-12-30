@@ -5,8 +5,9 @@ import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SlotQuery;
-import in.skdv.skdvinbackend.model.dto.AppointmentDTO;
-import in.skdv.skdvinbackend.model.dto.AppointmentStateOnlyDTO;
+import in.skdv.skdvinbackend.api.model.AppointmentDto;
+import in.skdv.skdvinbackend.api.model.AppointmentStateDto;
+import in.skdv.skdvinbackend.api.model.AppointmentStateUpdateDto;
 import in.skdv.skdvinbackend.model.entity.Appointment;
 import in.skdv.skdvinbackend.model.entity.AppointmentState;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
@@ -246,7 +247,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testAddAdminAppointment() throws Exception {
-        AppointmentDTO appointment = ModelMockHelper.createAppointmentDto();
+        AppointmentDto appointment = ModelMockHelper.createAppointmentDto();
         appointment.getCustomer().setJumpers(Collections.emptyList());
         String appointmentJson = json(appointment);
 
@@ -280,13 +281,13 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateAppointment() throws Exception {
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
 
         int newCount = appointment.getTandem() + 1;
 
         appointment.setTandem(newCount);
         appointment.getCustomer().setFirstName("Unitjane");
-        appointment.getCustomer().setJumpers(ModelMockHelper.createJumpers(2));
+        appointment.getCustomer().setJumpers(ModelMockHelper.createJumperDtos(2));
 
         String appointmentJson = json(appointment);
 
@@ -304,7 +305,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateAdminAppointment() throws Exception {
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
 
         int newCount = appointment.getTandem() + 1;
 
@@ -359,7 +360,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateAppointment_NoJumpDay() throws Exception {
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
 
         appointment.setDate(appointment.getDate().plus(10, ChronoUnit.DAYS));
 
@@ -378,7 +379,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
     @Test
     void testUpdateAppointment_MorePicAndVidThanTandemSlots() throws Exception {
         Appointment result = appointmentService.saveAppointment(ModelMockHelper.createAppointment(1, 0, 1, 0));
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
 
         appointment.setPicOrVid(appointment.getPicAndVid() + 1);
 
@@ -397,7 +398,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
     @Test
     void testUpdateAppointment_MorePicOrVidThanTandemSlots() throws Exception {
         Appointment result = appointmentService.saveAppointment(ModelMockHelper.createAppointment(1, 1, 0, 0));
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
 
         appointment.setPicOrVid(appointment.getPicOrVid() + 1);
 
@@ -416,7 +417,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
     @Test
     void testUpdateAppointment_MoreHandcamThanTandemSlots() throws Exception {
         Appointment result = appointmentService.saveAppointment(ModelMockHelper.createAppointment(1, 0, 0, 1));
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
 
         appointment.setPicOrVid(appointment.getHandcam() + 1);
 
@@ -435,7 +436,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
     @Test
     void testUpdateAppointment_MorePicVidHandcamThanTandemSlots() throws Exception {
         Appointment result = appointmentService.saveAppointment(ModelMockHelper.createAppointment(1, 0, 1, 0));
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointment(result.getAppointmentId()));
 
         appointment.setPicOrVid(appointment.getPicOrVid() + 1);
         appointment.setPicOrVid(appointment.getHandcam() + 1);
@@ -454,10 +455,10 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateAppointment_NoSlotLeft() throws Exception {
-        AppointmentDTO appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
+        AppointmentDto appointment = appointmentMapper.toDto(appointmentService.findAppointmentsByDay(LocalDate.now()).get(0));
 
         appointment.setTandem(10);
-        appointment.getCustomer().setJumpers(ModelMockHelper.createJumpers(10));
+        appointment.getCustomer().setJumpers(ModelMockHelper.createJumperDtos(10));
 
         String appointmentJson = json(appointment);
 
@@ -482,6 +483,17 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
                 .param("picOrVid", String.valueOf(query.getPicOrVid()))
                 .param("picAndVid", String.valueOf(query.getPicAndVid()))
                 .param("handcam", String.valueOf(query.getHandcam())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.payload[0].date", is(LocalDate.now().toString())))
+                .andExpect(jsonPath("$.payload[0].times[0]", is(LocalTime.of(11, 30).toString())));
+    }
+
+    @Test
+    void testFindFreeSlots_MissingCountsDefaultToZero() throws Exception {
+        mockMvc.perform(get("/api/appointment/slots")
+                .header("Accept-Language", "en-US")
+                .param("tandem", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success", is(true)))
                 .andExpect(jsonPath("$.payload[0].date", is(LocalDate.now().toString())))
@@ -640,8 +652,8 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
         Appointment appointment = ModelMockHelper.createSingleAppointment();
         Appointment savedAppointment = appointmentService.saveAppointment(appointment);
 
-        AppointmentStateOnlyDTO appointmentStateOnly = new AppointmentStateOnlyDTO();
-        appointmentStateOnly.setState(AppointmentState.ACTIVE);
+        AppointmentStateUpdateDto appointmentStateOnly = new AppointmentStateUpdateDto();
+        appointmentStateOnly.setState(AppointmentStateDto.ACTIVE);
         String appointmentStateOnlyJson = json(appointmentStateOnly);
 
         mockMvc.perform(patch("/api/appointment/{appointmentId}",
@@ -661,8 +673,8 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
         appointment.getCustomer().setJumpers(Collections.emptyList());
         Appointment savedAppointment = appointmentService.saveAdminAppointment(appointment);
 
-        AppointmentStateOnlyDTO appointmentStateOnly = new AppointmentStateOnlyDTO();
-        appointmentStateOnly.setState(AppointmentState.ACTIVE);
+        AppointmentStateUpdateDto appointmentStateOnly = new AppointmentStateUpdateDto();
+        appointmentStateOnly.setState(AppointmentStateDto.ACTIVE);
         String appointmentStateOnlyJson = json(appointmentStateOnly);
 
         mockMvc.perform(patch("/api/appointment/{appointmentId}",
@@ -681,8 +693,8 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
         Appointment appointment = ModelMockHelper.createSingleAppointment();
         Appointment savedAppointment = appointmentService.saveAppointment(appointment);
 
-        AppointmentStateOnlyDTO appointmentStateOnly = new AppointmentStateOnlyDTO();
-        appointmentStateOnly.setState(AppointmentState.ACTIVE);
+        AppointmentStateUpdateDto appointmentStateOnly = new AppointmentStateUpdateDto();
+        appointmentStateOnly.setState(AppointmentStateDto.ACTIVE);
         String appointmentStateOnlyJson = json(appointmentStateOnly);
 
         mockMvc.perform(patch("/api/appointment/{appointmentId}",
@@ -697,8 +709,8 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
         Appointment appointment = ModelMockHelper.createSingleAppointment();
         appointmentService.saveAppointment(appointment);
 
-        AppointmentStateOnlyDTO appointmentStateOnly = new AppointmentStateOnlyDTO();
-        appointmentStateOnly.setState(AppointmentState.ACTIVE);
+        AppointmentStateUpdateDto appointmentStateOnly = new AppointmentStateUpdateDto();
+        appointmentStateOnly.setState(AppointmentStateDto.ACTIVE);
         String appointmentStateOnlyJson = json(appointmentStateOnly);
 
         mockMvc.perform(patch("/api/appointment/{appointmentId}",
