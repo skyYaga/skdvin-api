@@ -35,6 +35,9 @@
         <wiremock-spring-boot.version>4.4.7</wiremock-spring-boot.version>
         <springdoc.version>3.3.1</springdoc.version>
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <openapi-generator.version>7.29.0</openapi-generator.version>
+        <!-- generated from the OpenAPI spec: no Sonar analysis, no coverage -->
+        <sonar.exclusions>target/generated-sources/**</sonar.exclusions>
         <jacoco.version>0.8.15</jacoco.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
@@ -183,6 +186,61 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
             <plugin>
+                <!-- API interfaces and models from the OpenAPI spec (the golden record), see CLAUDE.md -->
+                <groupId>org.openapitools</groupId>
+                <artifactId>openapi-generator-maven-plugin</artifactId>
+                <version>${openapi-generator.version}</version>
+                <executions>
+                    <execution>
+                        <id>skdvin-api</id>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/main/resources/static/docs/openapi.yaml</inputSpec>
+                            <generatorName>spring</generatorName>
+                            <library>spring-boot</library>
+                            <apiPackage>in.skdv.skdvinbackend.api</apiPackage>
+                            <modelPackage>in.skdv.skdvinbackend.api.model</modelPackage>
+                            <modelNameSuffix>Dto</modelNameSuffix>
+                            <validateSpec>true</validateSpec>
+                            <generateApiTests>false</generateApiTests>
+                            <generateModelTests>false</generateModelTests>
+                            <generateApiDocumentation>false</generateApiDocumentation>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <generateSupportingFiles>false</generateSupportingFiles>
+                            <typeMappings>
+                                <typeMapping>DateTime=Instant</typeMapping>
+                            </typeMappings>
+                            <importMappings>
+                                <importMapping>Instant=java.time.Instant</importMapping>
+                            </importMappings>
+                            <configOptions>
+                                <useSpringBoot4>true</useSpringBoot4>
+                                <useJackson3>true</useJackson3>
+                                <interfaceOnly>true</interfaceOnly>
+                                <useTags>true</useTags>
+                                <skipDefaultInterface>true</skipDefaultInterface>
+                                <requestMappingMode>api_interface</requestMappingMode>
+                                <!-- plain return types plus the generated @ResponseStatus, as the controllers had before -->
+                                <useResponseEntity>false</useResponseEntity>
+                                <useBeanValidation>true</useBeanValidation>
+                                <!-- jackson-databind-nullable is a Jackson 2 module -->
+                                <openApiNullable>false</openApiNullable>
+                                <!-- the static spec is the documentation: no springdoc/swagger annotations -->
+                                <documentationProvider>none</documentationProvider>
+                                <annotationLibrary>none</annotationLibrary>
+                                <generatedConstructorWithRequiredArgs>false</generatedConstructorWithRequiredArgs>
+                                <containerDefaultToNull>true</containerDefaultToNull>
+                                <generateJsonIncludeAnnotations>false</generateJsonIncludeAnnotations>
+                                <generateJsonSetterNullsAnnotations>false</generateJsonSetterNullsAnnotations>
+                                <dateLibrary>java8</dateLibrary>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
@@ -261,6 +319,12 @@
                                 <goals>
                                     <goal>report</goal>
                                 </goals>
+                                <configuration>
+                                    <excludes>
+                                        <!-- generated from the OpenAPI spec -->
+                                        <exclude>in/skdv/skdvinbackend/api/**</exclude>
+                                    </excludes>
+                                </configuration>
                             </execution>
                         </executions>
                     </plugin>

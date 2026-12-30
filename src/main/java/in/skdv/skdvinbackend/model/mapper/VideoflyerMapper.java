@@ -1,38 +1,32 @@
 package in.skdv.skdvinbackend.model.mapper;
 
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsInputDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerInputDto;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsInputDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerInputDTO;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
 import in.skdv.skdvinbackend.model.entity.VideoflyerDetails;
 import org.mapstruct.IterableMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.NullValueMappingStrategy;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-@Component
-@Mapper
+@Mapper(uses = ApiTypeMapper.class)
 public interface VideoflyerMapper {
 
-    VideoflyerDTO toDto(Videoflyer videoflyer);
+    VideoflyerDto toDto(Videoflyer videoflyer);
 
     @IterableMapping(nullValueMappingStrategy = NullValueMappingStrategy.RETURN_DEFAULT)
-    List<VideoflyerDTO> toDto(List<Videoflyer> videoflyers);
+    List<VideoflyerDto> toDto(List<Videoflyer> videoflyers);
 
-    Videoflyer toEntity(VideoflyerDTO videoflyerDTO);
+    Videoflyer toEntity(VideoflyerDto videoflyerDto);
 
-    VideoflyerDetails toEntity(VideoflyerDetailsDTO videoflyerDetailsDTO);
-
-    @Mapping(target = ".", source = "videoflyer")
-    @Mapping(target = "assignments", source = "assignments")
-    VideoflyerDetailsDTO toDetailsDto(Videoflyer videoflyer, Map<LocalDate, SimpleAssignment> assignments);
+    VideoflyerDetails toEntity(VideoflyerDetailsDto videoflyerDetailsDto);
 
     @Mapping(target = ".", source = "videoflyer")
     @Mapping(target = "assignments", source = "assignments")
@@ -42,11 +36,11 @@ public interface VideoflyerMapper {
 
     @Mapping(target = ".", source = "input")
     @Mapping(target = "id", source = "id")
-    VideoflyerDetails toEntity(String id, VideoflyerDetailsInputDTO input);
+    VideoflyerDetails toEntity(String id, VideoflyerDetailsInputDto input);
 
     @Mapping(target = ".", source = "input")
     @Mapping(target = "id", source = "id")
-    Videoflyer toEntity(String id, VideoflyerInputDTO input);
+    Videoflyer toEntity(String id, VideoflyerInputDto input);
 
-    VideoflyerDetailsDTO toDto(VideoflyerDetails videoflyer);
+    VideoflyerDetailsDto toDto(VideoflyerDetails videoflyer);
 }

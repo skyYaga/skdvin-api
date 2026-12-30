@@ -2,8 +2,8 @@ package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDetailsDTO;
+import in.skdv.skdvinbackend.api.model.TandemmasterDto;
+import in.skdv.skdvinbackend.api.model.TandemmasterDetailsDto;
 import in.skdv.skdvinbackend.model.entity.Tandemmaster;
 import in.skdv.skdvinbackend.model.entity.TandemmasterDetails;
 import org.junit.jupiter.api.Test;
@@ -17,17 +17,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TandemmasterMapperTest {
 
-    private final TandemmasterMapper mapper = new TandemmasterMapperImpl();
+    private final TandemmasterMapper mapper = new TandemmasterMapperImpl(new ApiTypeMapperImpl());
 
     @Test
     void toDto() {
         Tandemmaster tandemmaster = ModelMockHelper.createTandemmaster();
         tandemmaster.setFavorite(true);
 
-        TandemmasterDTO tandemmasterDTO = mapper.toDto(tandemmaster);
+        TandemmasterDto tandemmasterDTO = mapper.toDto(tandemmaster);
 
         assertEquals(tandemmaster.getFirstName(), tandemmasterDTO.getFirstName());
-        assertEquals(tandemmaster.isFavorite(), tandemmasterDTO.isFavorite());
+        assertEquals(tandemmaster.isFavorite(), tandemmasterDTO.getFavorite());
     }
 
     @Test
@@ -37,7 +37,7 @@ class TandemmasterMapperTest {
 
         List<Tandemmaster> tandemmasters = Arrays.asList(tandemmaster1, tandemmaster2);
 
-        List<TandemmasterDTO> tandemmasterDTOList = mapper.toDto(tandemmasters);
+        List<TandemmasterDto> tandemmasterDTOList = mapper.toDto(tandemmasters);
 
         assertEquals(tandemmasters.size(), tandemmasterDTOList.size());
     }
@@ -46,7 +46,7 @@ class TandemmasterMapperTest {
     void toEntity() {
         Tandemmaster tandemmaster = ModelMockHelper.createTandemmaster();
 
-        TandemmasterDTO tandemmasterDTO = mapper.toDto(tandemmaster);
+        TandemmasterDto tandemmasterDTO = mapper.toDto(tandemmaster);
         tandemmaster = mapper.toEntity(tandemmasterDTO);
 
         assertEquals(tandemmasterDTO.getFirstName(), tandemmaster.getFirstName());
@@ -68,10 +68,12 @@ class TandemmasterMapperTest {
     void toDetailsDto() {
         Tandemmaster tandemmaster = ModelMockHelper.createTandemmaster();
         Map<LocalDate, SimpleAssignment> assignments = Map.of(LocalDate.now(), new SimpleAssignment(true));
-        TandemmasterDetailsDTO tandemmasterDTO = mapper.toDetailsDto(tandemmaster, assignments);
+        TandemmasterDetailsDto tandemmasterDTO = mapper.toDto(mapper.toDetails(tandemmaster, assignments));
         assertNotNull(tandemmasterDTO);
         assertEquals(tandemmaster.getFirstName(), tandemmasterDTO.getFirstName());
-        assertEquals(assignments, tandemmasterDTO.getAssignments());
+        assertEquals(1, tandemmasterDTO.getAssignments().size());
+        assertEquals(true, tandemmasterDTO.getAssignments().get(LocalDate.now().toString()).getAssigned());
+        assertEquals(assignments, mapper.toEntity(tandemmasterDTO).getAssignments());
     }
 
     @Test

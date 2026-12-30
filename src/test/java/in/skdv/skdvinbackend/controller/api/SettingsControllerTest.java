@@ -4,7 +4,7 @@ import tools.jackson.databind.ObjectMapper;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
-import in.skdv.skdvinbackend.model.dto.SettingsDTO;
+import in.skdv.skdvinbackend.api.model.SettingsDto;
 import in.skdv.skdvinbackend.model.entity.settings.LanguageSettings;
 import in.skdv.skdvinbackend.model.entity.settings.Settings;
 import in.skdv.skdvinbackend.model.mapper.SettingsMapper;
@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 import static in.skdv.skdvinbackend.config.Authorities.*;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -86,7 +87,7 @@ class SettingsControllerTest extends AbstractSkdvinTest {
     @Test
     void testUpdateSettings() throws Exception {
         Settings settings = settingsRepository.save(ModelMockHelper.createSettings());
-        SettingsDTO settingsDTO = mapper.toDto(settings);
+        SettingsDto settingsDTO = mapper.toDto(settings);
         settings.getAdminSettings().setTandemCount(2);
         settings.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone().setName("Renamed DZ");
         String settingsJson = json(settings);
@@ -168,6 +169,25 @@ class SettingsControllerTest extends AbstractSkdvinTest {
     }
 
     @Test
+    void testGetLanguageSettings_HintsAreAlwaysEmpty() throws Exception {
+        // Known quirk, documented in the spec: the public settings never carried the hints.
+        Settings settings = ModelMockHelper.createSettings();
+        LanguageSettings languageSettings = settings.getLanguageSettings().get(Locale.GERMAN.getLanguage());
+        languageSettings.setHomepageHint("Hint");
+        languageSettings.setHomepageHintTitle("Title");
+        settingsRepository.save(settings);
+
+        mockMvc.perform(get("/api/settings/common")
+                .header("Accept-Language", "de")
+                .contentType(contentType))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.payload.homepageHint", is("")))
+                .andExpect(jsonPath("$.payload.homepageHintTitle", is("")))
+                .andExpect(jsonPath("$.payload.additionalReminderHint", is("")))
+                .andExpect(jsonPath("$.payload.faq", hasSize(languageSettings.getFaq().size())));
+    }
+
+    @Test
     void testGetLanguageSettings_DE() throws Exception {
         Settings settings = ModelMockHelper.createSettings();
         settingsRepository.save(settings);
@@ -184,7 +204,7 @@ class SettingsControllerTest extends AbstractSkdvinTest {
     @Test
     void testBookingSuccessUrl_SaveAndRead() throws Exception {
         String url = "https://fsz-hassfurt.de/tandem-termin-buchen-dankeseite";
-        SettingsDTO settingsDTO = ModelMockHelper.createSettingsDto();
+        SettingsDto settingsDTO = ModelMockHelper.createSettingsDto();
         settingsDTO.getLanguageSettings().get(Locale.GERMAN.getLanguage()).getDropzone().setBookingSuccessUrl(url);
 
         mockMvc.perform(post("/api/settings")

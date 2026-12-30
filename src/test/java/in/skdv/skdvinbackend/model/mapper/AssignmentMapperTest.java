@@ -2,9 +2,9 @@ package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.AssignmentDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
+import in.skdv.skdvinbackend.api.model.*;
+import in.skdv.skdvinbackend.api.model.TandemmasterDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
 import in.skdv.skdvinbackend.model.entity.Assignment;
 import in.skdv.skdvinbackend.model.entity.Tandemmaster;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AssignmentMapperTest {
 
-    AssignmentMapper mapper = new AssignmentMapperImpl(new VideoflyerMapperImpl(), new TandemmasterMapperImpl());
+    AssignmentMapper mapper = new AssignmentMapperImpl(new ApiTypeMapperImpl(), new VideoflyerMapperImpl(new ApiTypeMapperImpl()), new TandemmasterMapperImpl(new ApiTypeMapperImpl()));
 
     @Test
     void testTandemmasterToSimpleAssignment() {
@@ -83,15 +83,15 @@ class AssignmentMapperTest {
         Tandemmaster tandemmaster = ModelMockHelper.createTandemmaster();
         assignment.setFlyer(tandemmaster);
 
-        AssignmentDTO<TandemmasterDTO> assignmentDTO = mapper.toTandemmasterAssignmentDTO(assignment);
+        TandemmasterAssignmentDto assignmentDTO = mapper.toTandemmasterAssignmentDto(assignment);
 
-        assertTrue(assignmentDTO.getFlyer() instanceof TandemmasterDTO);
+        assertTrue(assignmentDTO.getFlyer() instanceof TandemmasterDto);
         assertEquals(tandemmaster.getFirstName(), assignmentDTO.getFlyer().getFirstName());
     }
 
     @Test
     void testtandemmasterAssignment_Null() {
-        assertNull(mapper.toTandemmasterAssignmentDTO((Assignment<Tandemmaster>) null));
+        assertNull(mapper.toTandemmasterAssignmentDto((Assignment<Tandemmaster>) null));
     }
 
     @Test
@@ -101,15 +101,15 @@ class AssignmentMapperTest {
         assignment.setFlyer(tandemmaster);
         List<Assignment<Tandemmaster>> assignments = Collections.singletonList(assignment);
 
-        List<AssignmentDTO<TandemmasterDTO>> assignmentDTOs = mapper.toTandemmasterAssignmentDTO(assignments);
+        List<TandemmasterAssignmentDto> assignmentDTOs = mapper.toTandemmasterAssignmentDto(assignments);
 
-        assertTrue(assignmentDTOs.get(0).getFlyer() instanceof TandemmasterDTO);
+        assertTrue(assignmentDTOs.get(0).getFlyer() instanceof TandemmasterDto);
         assertEquals(tandemmaster.getFirstName(), assignmentDTOs.get(0).getFlyer().getFirstName());
     }
 
     @Test
     void testtandemmasterAssignmentList_Null() {
-        assertEquals(0, mapper.toTandemmasterAssignmentDTO((List<Assignment<Tandemmaster>>) null).size());
+        assertEquals(0, mapper.toTandemmasterAssignmentDto((List<Assignment<Tandemmaster>>) null).size());
     }
 
     @Test
@@ -118,15 +118,15 @@ class AssignmentMapperTest {
         Videoflyer tandemmaster = ModelMockHelper.createVideoflyer();
         assignment.setFlyer(tandemmaster);
 
-        AssignmentDTO<VideoflyerDTO> assignmentDTO = mapper.toVideoflyerAssignmentDTO(assignment);
+        VideoflyerAssignmentDto assignmentDTO = mapper.toVideoflyerAssignmentDto(assignment);
 
-        assertTrue(assignmentDTO.getFlyer() instanceof VideoflyerDTO);
+        assertTrue(assignmentDTO.getFlyer() instanceof VideoflyerDto);
         assertEquals(tandemmaster.getFirstName(), assignmentDTO.getFlyer().getFirstName());
     }
 
     @Test
     void testConvertVideoflyerAssignment_Null() {
-        assertNull(mapper.toVideoflyerAssignmentDTO((Assignment<Videoflyer>) null));
+        assertNull(mapper.toVideoflyerAssignmentDto((Assignment<Videoflyer>) null));
     }
 
     @Test
@@ -136,14 +136,14 @@ class AssignmentMapperTest {
         assignment.setFlyer(tandemmaster);
         List<Assignment<Videoflyer>> assignments = Collections.singletonList(assignment);
 
-        List<AssignmentDTO<VideoflyerDTO>> assignmentDTOs = mapper.toVideoflyerAssignmentDTO(assignments);
+        List<VideoflyerAssignmentDto> assignmentDTOs = mapper.toVideoflyerAssignmentDto(assignments);
 
-        assertTrue(assignmentDTOs.get(0).getFlyer() instanceof VideoflyerDTO);
+        assertTrue(assignmentDTOs.get(0).getFlyer() instanceof VideoflyerDto);
         assertEquals(tandemmaster.getFirstName(), assignmentDTOs.get(0).getFlyer().getFirstName());
     }
 
     @Test
     void testConvertVideoflyerAssignmentList_Null() {
-        assertEquals(0, mapper.toVideoflyerAssignmentDTO((List<Assignment<Videoflyer>>) null).size());
+        assertEquals(0, mapper.toVideoflyerAssignmentDto((List<Assignment<Videoflyer>>) null).size());
     }
 }

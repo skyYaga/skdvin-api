@@ -5,8 +5,8 @@ import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsDTO;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsDto;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
 import in.skdv.skdvinbackend.model.entity.VideoflyerDetails;
@@ -83,7 +83,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testCreateVideoflyer() throws Exception {
-        VideoflyerDTO videoflyerDto = ModelMockHelper.createVideoflyerDto();
+        VideoflyerDto videoflyerDto = ModelMockHelper.createVideoflyerDto();
         videoflyerDto.setFavorite(true);
         String videoflyerJson = json(videoflyerDto);
 
@@ -251,7 +251,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
         Videoflyer videoflyer = videoflyerRepository.save(ModelMockHelper.createVideoflyer());
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 
@@ -278,7 +278,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
         Videoflyer videoflyer = videoflyerRepository.save(ModelMockHelper.createVideoflyer());
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 
@@ -293,7 +293,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
     @Test
     void testAssignVideoflyer_NotFound() throws Exception {
         Videoflyer videoflyer = videoflyerRepository.save(ModelMockHelper.createVideoflyer());
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 
@@ -314,7 +314,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
 
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 
@@ -336,7 +336,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
 
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 
@@ -365,7 +365,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
         Videoflyer videoflyer = videoflyerRepository.save(ModelMockHelper.createVideoflyer());
         Jumpday jumpday = ModelMockHelper.createJumpday();
         jumpdayService.saveJumpday(jumpday);
-        VideoflyerDetailsDTO videoflyerDetailsDTO = mapper.toDetailsDto(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true)));
+        VideoflyerDetailsDto videoflyerDetailsDTO = mapper.toDto(mapper.toDetails(videoflyer, Map.of(LocalDate.now(), new SimpleAssignment(true))));
 
         String videoflyerJson = json(videoflyerDetailsDTO);
 

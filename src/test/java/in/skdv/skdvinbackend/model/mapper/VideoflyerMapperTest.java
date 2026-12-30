@@ -2,8 +2,8 @@ package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.ModelMockHelper;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDetailsDTO;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDetailsDto;
 import in.skdv.skdvinbackend.model.entity.Videoflyer;
 import in.skdv.skdvinbackend.model.entity.VideoflyerDetails;
 import org.junit.jupiter.api.Test;
@@ -17,17 +17,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class VideoflyerMapperTest {
 
-    private final VideoflyerMapper mapper = new VideoflyerMapperImpl();
+    private final VideoflyerMapper mapper = new VideoflyerMapperImpl(new ApiTypeMapperImpl());
 
     @Test
     void toDto() {
         Videoflyer videoflyer = ModelMockHelper.createVideoflyer();
         videoflyer.setFavorite(true);
 
-        VideoflyerDTO videoflyerDTO = mapper.toDto(videoflyer);
+        VideoflyerDto videoflyerDTO = mapper.toDto(videoflyer);
 
         assertEquals(videoflyer.getFirstName(), videoflyerDTO.getFirstName());
-        assertEquals(videoflyer.isFavorite(), videoflyerDTO.isFavorite());
+        assertEquals(videoflyer.isFavorite(), videoflyerDTO.getFavorite());
     }
 
     @Test
@@ -37,7 +37,7 @@ class VideoflyerMapperTest {
 
         List<Videoflyer> videoflyers = Arrays.asList(videoflyer1, videoflyer2);
 
-        List<VideoflyerDTO> videoflyerDTOList = mapper.toDto(videoflyers);
+        List<VideoflyerDto> videoflyerDTOList = mapper.toDto(videoflyers);
 
         assertEquals(videoflyers.size(), videoflyerDTOList.size());
     }
@@ -46,7 +46,7 @@ class VideoflyerMapperTest {
     void toEntity() {
         Videoflyer videoflyer = ModelMockHelper.createVideoflyer();
 
-        VideoflyerDTO videoflyerDTO = mapper.toDto(videoflyer);
+        VideoflyerDto videoflyerDTO = mapper.toDto(videoflyer);
         videoflyer = mapper.toEntity(videoflyerDTO);
 
         assertEquals(videoflyerDTO.getFirstName(), videoflyer.getFirstName());
@@ -68,10 +68,12 @@ class VideoflyerMapperTest {
     void toDetailsDto() {
         Videoflyer videoflyer = ModelMockHelper.createVideoflyer();
         Map<LocalDate, SimpleAssignment> assignments = Map.of(LocalDate.now(), new SimpleAssignment(true));
-        VideoflyerDetailsDTO videoflyerDTO = mapper.toDetailsDto(videoflyer, assignments);
+        VideoflyerDetailsDto videoflyerDTO = mapper.toDto(mapper.toDetails(videoflyer, assignments));
         assertNotNull(videoflyerDTO);
         assertEquals(videoflyer.getFirstName(), videoflyerDTO.getFirstName());
-        assertEquals(assignments, videoflyerDTO.getAssignments());
+        assertEquals(1, videoflyerDTO.getAssignments().size());
+        assertEquals(true, videoflyerDTO.getAssignments().get(LocalDate.now().toString()).getAssigned());
+        assertEquals(assignments, mapper.toEntity(videoflyerDTO).getAssignments());
     }
 
     @Test

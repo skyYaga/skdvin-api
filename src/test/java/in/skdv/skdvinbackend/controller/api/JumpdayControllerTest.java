@@ -4,9 +4,9 @@ import tools.jackson.databind.ObjectMapper;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.ModelMockHelper;
-import in.skdv.skdvinbackend.model.dto.JumpdayDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
-import in.skdv.skdvinbackend.model.dto.VideoflyerDTO;
+import in.skdv.skdvinbackend.api.model.JumpdayDto;
+import in.skdv.skdvinbackend.api.model.TandemmasterDto;
+import in.skdv.skdvinbackend.api.model.VideoflyerDto;
 import in.skdv.skdvinbackend.model.entity.Appointment;
 import in.skdv.skdvinbackend.model.entity.Assignment;
 import in.skdv.skdvinbackend.model.entity.Jumpday;
@@ -376,10 +376,10 @@ class JumpdayControllerTest extends AbstractSkdvinTest {
         unsavedJumpday.setTandemmaster(Collections.singletonList(ModelMockHelper.createAssignment(tandemmaster)));
         Jumpday jumpday = jumpdayService.saveJumpday(unsavedJumpday);
 
-        JumpdayDTO jumpdayDTO = jumpdayMapper.toDto(jumpday);
+        JumpdayDto jumpdayDTO = jumpdayMapper.toDto(jumpday);
 
         // don't set fields
-        TandemmasterDTO tandemmasterDTO = jumpdayDTO.getTandemmaster().get(0).getFlyer();
+        TandemmasterDto tandemmasterDTO = jumpdayDTO.getTandemmaster().get(0).getFlyer();
         tandemmasterDTO.setEmail("");
         tandemmasterDTO.setFirstName("");
         tandemmasterDTO.setLastName("");
@@ -405,10 +405,10 @@ class JumpdayControllerTest extends AbstractSkdvinTest {
         unsavedJumpday.setVideoflyer(Collections.singletonList(ModelMockHelper.createAssignment(videoflyer)));
         Jumpday jumpday = jumpdayService.saveJumpday(unsavedJumpday);
 
-        JumpdayDTO jumpdayDTO = jumpdayMapper.toDto(jumpday);
+        JumpdayDto jumpdayDTO = jumpdayMapper.toDto(jumpday);
 
         // don't set fields
-        VideoflyerDTO videoflyerDTO = jumpdayDTO.getVideoflyer().get(0).getFlyer();
+        VideoflyerDto videoflyerDTO = jumpdayDTO.getVideoflyer().get(0).getFlyer();
         videoflyerDTO.setEmail("");
         videoflyerDTO.setFirstName("");
         videoflyerDTO.setLastName("");

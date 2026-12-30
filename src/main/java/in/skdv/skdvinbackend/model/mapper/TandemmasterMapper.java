@@ -1,38 +1,32 @@
 package in.skdv.skdvinbackend.model.mapper;
 
+import in.skdv.skdvinbackend.api.model.TandemmasterDetailsDto;
+import in.skdv.skdvinbackend.api.model.TandemmasterDetailsInputDto;
+import in.skdv.skdvinbackend.api.model.TandemmasterDto;
+import in.skdv.skdvinbackend.api.model.TandemmasterInputDto;
 import in.skdv.skdvinbackend.model.common.SimpleAssignment;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDetailsDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterDetailsInputDTO;
-import in.skdv.skdvinbackend.model.dto.TandemmasterInputDTO;
 import in.skdv.skdvinbackend.model.entity.Tandemmaster;
 import in.skdv.skdvinbackend.model.entity.TandemmasterDetails;
 import org.mapstruct.IterableMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.NullValueMappingStrategy;
-import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-@Component
-@Mapper
+@Mapper(uses = ApiTypeMapper.class)
 public interface TandemmasterMapper {
 
-    TandemmasterDTO toDto(Tandemmaster tandemmaster);
+    TandemmasterDto toDto(Tandemmaster tandemmaster);
 
     @IterableMapping(nullValueMappingStrategy = NullValueMappingStrategy.RETURN_DEFAULT)
-    List<TandemmasterDTO> toDto(List<Tandemmaster> tandemmasters);
+    List<TandemmasterDto> toDto(List<Tandemmaster> tandemmasters);
 
-    Tandemmaster toEntity(TandemmasterDTO tandemmasterDTO);
+    Tandemmaster toEntity(TandemmasterDto tandemmasterDto);
 
-    TandemmasterDetails toEntity(TandemmasterDetailsDTO tandemmasterDetailsDTO);
-
-    @Mapping(target = ".", source = "tandemmaster")
-    @Mapping(target = "assignments", source = "assignments")
-    TandemmasterDetailsDTO toDetailsDto(Tandemmaster tandemmaster, Map<LocalDate, SimpleAssignment> assignments);
+    TandemmasterDetails toEntity(TandemmasterDetailsDto tandemmasterDetailsDto);
 
     @Mapping(target = ".", source = "tandemmaster")
     @Mapping(target = "assignments", source = "assignments")
@@ -42,11 +36,11 @@ public interface TandemmasterMapper {
 
     @Mapping(target = ".", source = "input")
     @Mapping(target = "id", source = "id")
-    TandemmasterDetails toEntity(String id, TandemmasterDetailsInputDTO input);
+    TandemmasterDetails toEntity(String id, TandemmasterDetailsInputDto input);
 
     @Mapping(target = ".", source = "input")
     @Mapping(target = "id", source = "id")
-    Tandemmaster toEntity(String id, TandemmasterInputDTO input);
+    Tandemmaster toEntity(String id, TandemmasterInputDto input);
 
-    TandemmasterDetailsDTO toDto(TandemmasterDetails tandemmaster);
+    TandemmasterDetailsDto toDto(TandemmasterDetails tandemmaster);
 }

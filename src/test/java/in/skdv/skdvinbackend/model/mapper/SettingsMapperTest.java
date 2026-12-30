@@ -1,7 +1,7 @@
 package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.ModelMockHelper;
-import in.skdv.skdvinbackend.model.dto.SettingsDTO;
+import in.skdv.skdvinbackend.api.model.SettingsDto;
 import in.skdv.skdvinbackend.model.entity.settings.Settings;
 import org.junit.jupiter.api.Test;
 
@@ -10,13 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class SettingsMapperTest {
 
-    private final SettingsMapper mapper = new SettingsMapperImpl();
+    private final SettingsMapper mapper = new SettingsMapperImpl(new ApiTypeMapperImpl());
 
     @Test
     void toDto() {
         Settings settings = ModelMockHelper.createSettings();
 
-        SettingsDTO settingsDTO = mapper.toDto(settings);
+        SettingsDto settingsDTO = mapper.toDto(settings);
 
         assertEquals(settings.getAdminSettings().getTandemCount(), settingsDTO.getAdminSettings().getTandemCount());
     }
@@ -25,7 +25,7 @@ class SettingsMapperTest {
     void toEntity() {
         Settings settings = ModelMockHelper.createSettings();
 
-        SettingsDTO settingsDTO = mapper.toDto(settings);
+        SettingsDto settingsDTO = mapper.toDto(settings);
         settings = mapper.toEntity(settingsDTO);
 
         assertEquals(settingsDTO.getAdminSettings().getTandemCount(), settings.getAdminSettings().getTandemCount());

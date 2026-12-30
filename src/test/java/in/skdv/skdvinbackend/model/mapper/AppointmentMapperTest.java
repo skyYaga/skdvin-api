@@ -1,7 +1,7 @@
 package in.skdv.skdvinbackend.model.mapper;
 
 import in.skdv.skdvinbackend.ModelMockHelper;
-import in.skdv.skdvinbackend.model.dto.AppointmentDTO;
+import in.skdv.skdvinbackend.api.model.AppointmentDto;
 import in.skdv.skdvinbackend.model.entity.Appointment;
 import org.junit.jupiter.api.Test;
 
@@ -13,18 +13,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 class AppointmentMapperTest {
 
-    private final AppointmentMapper mapper = new AppointmentMapperImpl();
+    private final AppointmentMapper mapper = new AppointmentMapperImpl(new ApiTypeMapperImpl());
 
     @Test
     void convertToDto() {
         Appointment appointment = ModelMockHelper.createSingleAppointment();
 
-        AppointmentDTO appointmentDTO = mapper.toDto(appointment);
+        AppointmentDto appointmentDTO = mapper.toDto(appointment);
 
         assertEquals(appointment.getDate(), appointmentDTO.getDate());
-        assertEquals(appointment.getCustomer(), appointmentDTO.getCustomer());
+        assertEquals(appointment.getCustomer().getEmail(), appointmentDTO.getCustomer().getEmail());
+        assertEquals(appointment.getCustomer().getFirstName(), appointmentDTO.getCustomer().getFirstName());
+        assertEquals(appointment.getCustomer().getJumpers().getFirst().getDateOfBirth(),
+                appointmentDTO.getCustomer().getJumpers().getFirst().getDateOfBirth());
         assertEquals(appointment.getTandem(), appointmentDTO.getTandem());
         assertEquals(appointment.getPicOrVid(), appointmentDTO.getPicOrVid());
+        assertEquals(appointment.getState().name(), appointmentDTO.getState().name());
     }
 
     @Test
@@ -33,22 +37,24 @@ class AppointmentMapperTest {
         Appointment appointment2 = ModelMockHelper.createSecondAppointment();
         List<Appointment> appointments = Arrays.asList(appointment1, appointment2);
 
-        List<AppointmentDTO> appointmentDTOList = mapper.toDto(appointments);
+        List<AppointmentDto> appointmentDTOList = mapper.toDto(appointments);
 
         assertEquals(appointments.size(), appointmentDTOList.size());
-        assertEquals(appointment1.getCustomer(), appointmentDTOList.get(0).getCustomer());
+        assertEquals(appointment1.getCustomer().getLastName(), appointmentDTOList.get(0).getCustomer().getLastName());
         assertEquals(appointment2.getTandem(), appointmentDTOList.get(1).getTandem());
     }
 
     @Test
     void convertToEntity() {
         Appointment appointment = ModelMockHelper.createSingleAppointment();
-        AppointmentDTO appointmentDTO = mapper.toDto(appointment);
+        AppointmentDto appointmentDTO = mapper.toDto(appointment);
 
-        appointment = mapper.toEntity(appointmentDTO);
+        Appointment mapped = mapper.toEntity(appointmentDTO);
 
-        assertEquals(appointmentDTO.getDate(), appointment.getDate());
-        assertEquals(appointmentDTO.getCustomer(), appointment.getCustomer());
+        assertEquals(appointment.getDate(), mapped.getDate());
+        assertEquals(appointment.getCustomer(), mapped.getCustomer());
+        assertEquals(appointment.getState(), mapped.getState());
+        appointment = mapped;
         assertEquals(appointmentDTO.getTandem(), appointment.getTandem());
         assertEquals(appointmentDTO.getPicOrVid(), appointment.getPicOrVid());
 
@@ -68,6 +74,6 @@ class AppointmentMapperTest {
 
     @Test
     void convertToEntity_Null() {
-        assertNull(mapper.toEntity(null));
+        assertNull(mapper.toEntity((AppointmentDto) null));
     }
 }

@@ -4,8 +4,8 @@ import tools.jackson.databind.ObjectMapper;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.MockJwtDecoder;
 import in.skdv.skdvinbackend.model.common.user.UserListResult;
-import in.skdv.skdvinbackend.model.dto.RoleDTO;
-import in.skdv.skdvinbackend.model.dto.UserDTO;
+import in.skdv.skdvinbackend.model.common.user.UserRole;
+import in.skdv.skdvinbackend.model.common.user.User;
 import in.skdv.skdvinbackend.service.IUserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -51,14 +51,14 @@ class UserControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testGetAllUsers() throws Exception {
-        UserDTO userDTO1 = new UserDTO("1", "foo@bar.com", Arrays.asList(
-                new RoleDTO("1", "TANDEMMASTER"),
-                new RoleDTO("2", "VIDEOFLYER"))
+        User userDTO1 = new User("1", "foo@bar.com", Arrays.asList(
+                new UserRole("1", "TANDEMMASTER"),
+                new UserRole("2", "VIDEOFLYER"))
         );
-        UserDTO userDTO2 = new UserDTO("2", "baz@bar.com", Collections.singletonList(
-                new RoleDTO("3", "MANIFEST"))
+        User userDTO2 = new User("2", "baz@bar.com", Collections.singletonList(
+                new UserRole("3", "MANIFEST"))
         );
-        List<UserDTO> userList = Arrays.asList(userDTO1, userDTO2);
+        List<User> userList = Arrays.asList(userDTO1, userDTO2);
         var userListResult = new UserListResult();
         userListResult.setUsers(userList);
         userListResult.setStart(0);
@@ -83,9 +83,9 @@ class UserControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testGetRoles() throws Exception {
-        RoleDTO roleDTO1 = new RoleDTO("1", "ROLE_ADMIN");
-        RoleDTO roleDTO2 = new RoleDTO("2", "ROLE_TANDEMMASTER");
-        List<RoleDTO> roleList = Arrays.asList(roleDTO1, roleDTO2);
+        UserRole roleDTO1 = new UserRole("1", "ROLE_ADMIN");
+        UserRole roleDTO2 = new UserRole("2", "ROLE_TANDEMMASTER");
+        List<UserRole> roleList = Arrays.asList(roleDTO1, roleDTO2);
 
         Mockito.when(userService.getRoles()).thenReturn(roleList);
 
@@ -106,12 +106,12 @@ class UserControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateUser() throws Exception {
-        UserDTO userDTO = new UserDTO("1", "foo@bar.com", Arrays.asList(
-                new RoleDTO("1", "TANDEMMASTER"),
-                new RoleDTO("2", "VIDEOFLYER"))
+        User userDTO = new User("1", "foo@bar.com", Arrays.asList(
+                new UserRole("1", "TANDEMMASTER"),
+                new UserRole("2", "VIDEOFLYER"))
         );
 
-        doNothing().when(userService).updateUser(Mockito.any(UserDTO.class));
+        doNothing().when(userService).updateUser(Mockito.any(User.class));
 
         String userJson = json(userDTO);
 
@@ -124,9 +124,9 @@ class UserControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testUpdateUser_Unauthorized() throws Exception {
-        UserDTO userDTO = new UserDTO("1", "foo@bar.com", Arrays.asList(
-                new RoleDTO("1", "TANDEMMASTER"),
-                new RoleDTO("2", "VIDEOFLYER"))
+        User userDTO = new User("1", "foo@bar.com", Arrays.asList(
+                new UserRole("1", "TANDEMMASTER"),
+                new UserRole("2", "VIDEOFLYER"))
         );
 
         String userJson = json(userDTO);

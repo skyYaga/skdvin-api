@@ -5,8 +5,8 @@ import com.github.tomakehurst.wiremock.client.WireMock;
 import in.skdv.skdvinbackend.AbstractSkdvinTest;
 import in.skdv.skdvinbackend.exception.AuthConnectionException;
 import in.skdv.skdvinbackend.model.common.user.UserListResult;
-import in.skdv.skdvinbackend.model.dto.RoleDTO;
-import in.skdv.skdvinbackend.model.dto.UserDTO;
+import in.skdv.skdvinbackend.model.common.user.UserRole;
+import in.skdv.skdvinbackend.model.common.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +59,7 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         assertEquals("1", users.get(0).getUserId());
         assertEquals("foo@bar.com", users.get(0).getEmail());
         assertEquals(2, users.get(0).getRoles().size());
-        assertEquals(new RoleDTO("3", "ROLE_TANDEMMASTER"), users.get(0).getRoles().get(0));
+        assertEquals(new UserRole("3", "ROLE_TANDEMMASTER"), users.get(0).getRoles().get(0));
         assertEquals("2", users.get(1).getUserId());
         assertEquals("baz@bar.com", users.get(1).getEmail());
         assertEquals(1, users.get(1).getRoles().size());
@@ -103,10 +103,10 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
     void testUpdateUser() {
         // Arrange: user 1 has roles 3 (TANDEMMASTER) and 4 (VIDEOFLYER)
         initUser1Stub();
-        UserDTO newDTO = new UserDTO("1", "foo@example.com",
+        User newDTO = new User("1", "foo@example.com",
                 new ArrayList<>(Arrays.asList(
-                        new RoleDTO("3", "ROLE_TANDEMMASTER"),
-                        new RoleDTO("2", "ROLE_MODERATOR"))
+                        new UserRole("3", "ROLE_TANDEMMASTER"),
+                        new UserRole("2", "ROLE_MODERATOR"))
                 )
         );
 
@@ -124,10 +124,10 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
     void testUpdateUser_NoChanges() {
         // Arrange
         initUser1Stub();
-        UserDTO newDTO = new UserDTO("1", "foo@example.com",
+        User newDTO = new User("1", "foo@example.com",
                 new ArrayList<>(Arrays.asList(
-                        new RoleDTO("3", "ROLE_TANDEMMASTER"),
-                        new RoleDTO("4", "ROLE_VIDEOFLYER"))
+                        new UserRole("3", "ROLE_TANDEMMASTER"),
+                        new UserRole("4", "ROLE_VIDEOFLYER"))
                 )
         );
 
@@ -146,10 +146,10 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         initUser1Stub();
         stubFor(post(urlPathEqualTo("/api/v2/users/1/roles"))
                 .willReturn(forbidden()));
-        UserDTO newDTO = new UserDTO("1", "foo@example.com",
+        User newDTO = new User("1", "foo@example.com",
                 new ArrayList<>(Arrays.asList(
-                        new RoleDTO("2", "VIDEOFLYER"),
-                        new RoleDTO("3", "MANIFEST"))
+                        new UserRole("2", "VIDEOFLYER"),
+                        new UserRole("3", "MANIFEST"))
                 )
         );
 
@@ -162,11 +162,11 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
 
     @Test
     void testFindRolesToAdd() {
-        ArrayList<RoleDTO> updatedRoles = new ArrayList<>(Arrays.asList(
-                new RoleDTO("1", "TANDEMMASTER"),
-                new RoleDTO("2", "VIDEOFLYER"))
+        ArrayList<UserRole> updatedRoles = new ArrayList<>(Arrays.asList(
+                new UserRole("1", "TANDEMMASTER"),
+                new UserRole("2", "VIDEOFLYER"))
         );
-        ArrayList<RoleDTO> currentRoles = new ArrayList<>(Collections.singletonList(new RoleDTO("1", "TANDEMMASTER")));
+        ArrayList<UserRole> currentRoles = new ArrayList<>(Collections.singletonList(new UserRole("1", "TANDEMMASTER")));
 
         List<String> roleIdsToAdd = auth0UserService.findRolesToAdd(currentRoles, updatedRoles);
 
@@ -179,10 +179,10 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
 
     @Test
     void testFindRolesToRemove() {
-        ArrayList<RoleDTO> updatedRoles = new ArrayList<>(Collections.singletonList(new RoleDTO("1", "TANDEMMASTER")));
-        ArrayList<RoleDTO> currentRoles = new ArrayList<>(Arrays.asList(
-                new RoleDTO("1", "TANDEMMASTER"),
-                new RoleDTO("2", "VIDEOFLYER"))
+        ArrayList<UserRole> updatedRoles = new ArrayList<>(Collections.singletonList(new UserRole("1", "TANDEMMASTER")));
+        ArrayList<UserRole> currentRoles = new ArrayList<>(Arrays.asList(
+                new UserRole("1", "TANDEMMASTER"),
+                new UserRole("2", "VIDEOFLYER"))
         );
 
         List<String> roleIdsToRemove = auth0UserService.findRolesToRemove(currentRoles, updatedRoles);
@@ -200,7 +200,7 @@ class Auth0UserServiceTest extends AbstractSkdvinTest {
         initRolesStub();
 
         // Act
-        List<RoleDTO> roles = auth0UserService.getRoles();
+        List<UserRole> roles = auth0UserService.getRoles();
 
         // Assert
         assertNotNull(roles);
