@@ -1,0 +1,25 @@
+# Lint rules for the OpenAPI spec (the golden record of the API).
+# Run locally: npx @redocly/cli lint (CI installs it with --ignore-scripts, see maven-build.yml)
+apis:
+  skdvin:
+    root: src/main/resources/static/docs/openapi.yaml
+
+extends:
+  - recommended
+
+rules:
+  # every operation is documented and grouped
+  operation-summary: error
+  operation-description: error
+  operation-tag-defined: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  tag-description: error
+  # examples must match their schemas
+  no-invalid-media-type-examples:
+    severity: error
+    allowAdditionalProperties: false
+  no-invalid-parameter-examples: error
+  no-invalid-schema-examples: error
+  # the public operations deliberately have `security: []`
+  security-defined: off

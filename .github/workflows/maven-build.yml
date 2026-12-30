@@ -35,6 +35,22 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+  openapi-lint:
+    # the OpenAPI spec is the golden record of the API: keep it valid, documented and with valid examples
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    - name: Install Redocly CLI
+      # --ignore-scripts: don't run the package's install scripts (supply-chain hardening, Sonar githubactions:S6505)
+      run: npm install --global --ignore-scripts --no-audit --no-fund @redocly/cli@2.99.0
+    - name: Lint OpenAPI spec
+      run: redocly lint
+
   dependency-review:
     # blocks PRs that add dependencies with known vulnerabilities (GitHub-native replacement for the Snyk PR check)
     if: github.event_name == 'pull_request'

@@ -751,9 +751,9 @@ class JumpdayControllerTest extends AbstractSkdvinTest {
 
     @Test
     void testOpenApiDocsListOverviewEndpoints() throws Exception {
-        mockMvc.perform(get("/docs/api-docs"))
+        mockMvc.perform(get("/docs/openapi.yaml"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paths['/api/jumpday/overview'].get", not(nullValue())))
-                .andExpect(jsonPath("$.paths['/api/jumpday/overview/{jumpdayDate}'].get", not(nullValue())));
+                .andExpect(content().string(containsString("  /api/jumpday/overview:\n")))
+                .andExpect(content().string(containsString("  /api/jumpday/overview/{jumpdayDate}:\n")));
     }
 }

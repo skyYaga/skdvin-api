@@ -34,6 +34,7 @@
         <sentry.version>8.69.1</sentry.version>
         <wiremock-spring-boot.version>4.4.7</wiremock-spring-boot.version>
         <springdoc.version>3.3.1</springdoc.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <jacoco.version>0.8.15</jacoco.version>
         <maven-release-plugin.version>3.3.1</maven-release-plugin.version>
         <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
@@ -75,6 +76,7 @@
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
 
+        <!-- serves Swagger UI for the static spec static/docs/openapi.yaml (springdoc.swagger-ui.url) -->
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
@@ -127,6 +129,13 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <!-- validates every MockMvc response against the OpenAPI spec (see OpenApiResponseValidator) -->
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

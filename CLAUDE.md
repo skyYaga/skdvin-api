@@ -19,7 +19,7 @@ REST API backend for skdvin, a tandem skydiving booking system (jumpdays, time s
 - **Tests need Docker**: `AbstractSkdvinTest` starts a `mongo:8.0` Testcontainer with a replica set (`@ServiceConnection`) once per JVM (singleton container, so cached Spring contexts stay valid), plus a WireMock server (`wiremock-spring-boot`, `@EnableWireMock`, random HTTP port) that stands in for the Auth0 Management API and its `/oauth/token` endpoint (`auth0.management.url` points at it).
 - **Local run** needs MongoDB as a **replica set**, because the app uses Mongo transactions (`MongoTransactionManager`). Start it with `docker compose -f mongo-local/docker-compose.yml up`. The default `DB_URI` is `mongodb://localhost:27017/test?replicaSet=rs0`. It is bound to `spring.mongodb.uri`; Boot 4 no longer reads `spring.data.mongodb.uri`.
 - Config comes from env vars in `application.yml` (`AUTH0_*`, `MAIL_*`, `DB_URI`, `SKDVIN_BASEURL`, `SKDVIN_FROM`, `SKDVIN_CORS_ENABLED`). `application-localdev.yml` is gitignored and holds the local dev values.
-- Swagger UI: `/docs/swagger-ui.html`, OpenAPI JSON: `/docs/api-docs`.
+- API docs: the hand-written spec `src/main/resources/static/docs/openapi.yaml` is served at `/docs/openapi.yaml`. Swagger UI (springdoc) at `/docs/swagger-ui.html` shows that spec (`springdoc.swagger-ui.url`). springdoc's code-derived `/docs/api-docs` stays enabled only because the UI needs it; it is not the reference. Lint the spec with `npx @redocly/cli lint` (CI does too; rules in `redocly.yaml`).
 - CI runs on pushes and PRs to `master` and `develop`. Dependabot minor and patch PRs merge automatically. Releases use `maven-release-plugin` and publish to GitHub Packages.
 
 ## Architecture
@@ -50,7 +50,12 @@ Controllers map DTO ↔ entity with these mappers and wrap every response in `ut
 
 **Jackson 3:** Boot 4 uses Jackson 3 (`tools.jackson.*`, annotations still `com.fasterxml.jackson.annotation`). Jackson 3 doesn't use Lombok's package-private `@Builder` constructor, so deserialized classes need `@NoArgsConstructor`/`@AllArgsConstructor`. `application.yml` keeps the Jackson 2 behaviour of turning `null` for primitive fields into the default value.
 
+**OpenAPI spec is the golden record:** `static/docs/openapi.yaml` describes the API exactly as it behaves, quirks included (listed in its `info.description`). Change the spec together with any API change. Every operation needs `operationId` = controller method name, a tag, a summary, a description and `x-required-scopes` (the scopes from `@PreAuthorize`, `[]` plus `security: []` for public operations). Responses use the `Result` envelope via `allOf` wrappers (`JumpdayResult`, ...); errors use `ErrorResult` and the shared `components/responses`.
+
 ## Testing conventions
+
+- `OpenApiResponseValidator` (registered by `OpenApiValidationConfig`, imported by `AbstractSkdvinTest`) validates **every MockMvc response** below `/api/` against the spec. It turns the response schema into a strict JSON Schema (networknt, `$ref` inlined, `allOf` merged, `additionalProperties: false`): an unknown path, an undocumented status code, an undocumented field or a wrong type fails the test. Request validation is off. Call real paths (no trailing slash), even in 401 tests.
+- `OpenApiSpecTest` checks that spec and controllers have the same operations, operation ids, success status codes and scopes.
 
 - Integration tests use `@SpringBootTest` and extend `AbstractSkdvinTest` (Mongo container, WireMock, mocked `JwtDecoder`). Controller tests add `@AutoConfigureMockMvc`.
 - To authenticate a MockMvc request, send `.header("Authorization", MockJwtDecoder.addHeader(Authorities.READ_APPOINTMENTS))`. The mocked decoder turns the token string back into a JWT carrying that permission. A new authority must also be added to `MockJwtDecoder.convertPermission`.

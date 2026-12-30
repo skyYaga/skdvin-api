@@ -81,10 +81,12 @@ management:
     mail:
       enabled: false
 
+# Swagger UI shows the hand-written spec static/docs/openapi.yaml (the golden record).
+# api-docs (code-derived) must stay enabled for springdoc to serve the UI.
 springdoc:
   api-docs:
     path: /docs/api-docs
   swagger-ui:
     path: /docs/swagger-ui.html
+    url: /docs/openapi.yaml
     docExpansion: none
-    tagsSorter: alpha
