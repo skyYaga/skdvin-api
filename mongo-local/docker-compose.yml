@@ -1,6 +1,6 @@
 services:
   mongo1:
-    image: mongo:8.0
+    image: mongo:9.0
     container_name: single-node-mongo-repl
     command: [ "--replSet", "rs0", "--bind_ip_all", "--port", "27017", "--oplogSize", "128" ]
     volumes:
