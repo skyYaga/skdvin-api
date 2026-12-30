@@ -102,7 +102,7 @@ class VideoflyerControllerTest extends AbstractSkdvinTest {
     void testCreateVideoflyer_Unauthorized() throws Exception {
         String videoflyerJson = json(ModelMockHelper.createVideoflyer());
 
-        mockMvc.perform(post("/api/videoflyer/")
+        mockMvc.perform(post("/api/videoflyer")
                         .contentType(contentType)
                         .content(videoflyerJson))
                 .andExpect(status().isUnauthorized());

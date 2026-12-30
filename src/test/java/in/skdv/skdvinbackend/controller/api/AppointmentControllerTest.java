@@ -351,7 +351,7 @@ class AppointmentControllerTest extends AbstractSkdvinTest {
 
         String appointmentJson = json(appointment);
 
-        mockMvc.perform(put("/api/appointment/")
+        mockMvc.perform(put("/api/appointment")
                 .contentType(contentType)
                 .content(appointmentJson))
                 .andExpect(status().isUnauthorized());

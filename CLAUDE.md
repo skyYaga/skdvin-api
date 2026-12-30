@@ -19,7 +19,7 @@ REST API backend for skdvin, a tandem skydiving booking system (jumpdays, time s
 - **Tests need Docker**: `AbstractSkdvinTest` starts a `mongo:8.0` Testcontainer with a replica set (`@ServiceConnection`) once per JVM (singleton container, so cached Spring contexts stay valid), plus a WireMock server (`wiremock-spring-boot`, `@EnableWireMock`, random HTTP port) that stands in for the Auth0 Management API and its `/oauth/token` endpoint (`auth0.management.url` points at it).
 - **Local run** needs MongoDB as a **replica set**, because the app uses Mongo transactions (`MongoTransactionManager`). Start it with `docker compose -f mongo-local/docker-compose.yml up`. The default `DB_URI` is `mongodb://localhost:27017/test?replicaSet=rs0`. It is bound to `spring.mongodb.uri`; Boot 4 no longer reads `spring.data.mongodb.uri`.
 - Config comes from env vars in `application.yml` (`AUTH0_*`, `MAIL_*`, `DB_URI`, `SKDVIN_BASEURL`, `SKDVIN_FROM`, `SKDVIN_CORS_ENABLED`). `application-localdev.yml` is gitignored and holds the local dev values.
-- API docs: the hand-written spec `src/main/resources/static/docs/openapi.yaml` is served at `/docs/openapi.yaml`, with Swagger UI at `/docs/swagger-ui.html` (swagger-ui webjar, see `DocsConfig`). There is no springdoc and no code-derived spec. Lint the spec with `npx @redocly/cli lint` (CI does too; rules in `redocly.yaml`).
+- API docs: the hand-written spec `src/main/resources/static/docs/openapi.yaml` is served at `/docs/openapi.yaml`. Swagger UI (springdoc) at `/docs/swagger-ui.html` shows that spec (`springdoc.swagger-ui.url`). springdoc's code-derived `/docs/api-docs` stays enabled only because the UI needs it; it is not the reference. Lint the spec with `npx @redocly/cli lint` (CI does too; rules in `redocly.yaml`).
 - CI runs on pushes and PRs to `master` and `develop`. Dependabot minor and patch PRs merge automatically. Releases use `maven-release-plugin` and publish to GitHub Packages.
 
 ## Architecture
@@ -54,7 +54,7 @@ Controllers map DTO ↔ entity with these mappers and wrap every response in `ut
 
 ## Testing conventions
 
-- `OpenApiValidationConfig` (imported by `AbstractSkdvinTest`) validates **every MockMvc response** against the spec, with `additionalProperties: false` forced on all response objects: a field the code returns but the spec lacks, a wrong type or an undocumented status code fails the test. Request validation is off.
+- `OpenApiResponseValidator` (registered by `OpenApiValidationConfig`, imported by `AbstractSkdvinTest`) validates **every MockMvc response** below `/api/` against the spec. It turns the response schema into a strict JSON Schema (networknt, `$ref` inlined, `allOf` merged, `additionalProperties: false`): an unknown path, an undocumented status code, an undocumented field or a wrong type fails the test. Request validation is off. Call real paths (no trailing slash), even in 401 tests.
 - `OpenApiSpecTest` checks that spec and controllers have the same operations, operation ids, success status codes and scopes.
 
 - Integration tests use `@SpringBootTest` and extend `AbstractSkdvinTest` (Mongo container, WireMock, mocked `JwtDecoder`). Controller tests add `@AutoConfigureMockMvc`.

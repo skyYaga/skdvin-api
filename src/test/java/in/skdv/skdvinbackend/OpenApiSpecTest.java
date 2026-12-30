@@ -1,9 +1,7 @@
 package in.skdv.skdvinbackend;
 
-import io.swagger.v3.oas.models.OpenAPI;
-import io.swagger.v3.oas.models.Operation;
-import io.swagger.v3.parser.OpenAPIV3Parser;
-import io.swagger.v3.parser.core.models.SwaggerParseResult;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JsonNode;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -26,13 +25,16 @@ import java.util.stream.Collectors;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Checks that the OpenAPI spec (the golden record) and the controllers describe the same API:
  * the same operations, operation ids, success status codes and required permissions.
- * The response bodies are checked against the spec in every MockMvc test (see {@link OpenApiValidationConfig}).
+ * The response bodies are checked against the spec in every MockMvc test (see {@link OpenApiResponseValidator}).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -55,15 +57,32 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
     }
 
     @Test
-    void specIsValid() {
-        SwaggerParseResult result = new OpenAPIV3Parser().readContents(OpenApiValidationConfig.readSpec(), null, null);
-        assertNotNull(result.getOpenAPI(), "spec could not be parsed");
-        assertEquals(List.of(), result.getMessages(), "spec has errors");
+    void allRefsResolveAndResponseSchemasCompile() {
+        JsonNode spec = OpenApiResponseValidator.spec();
+        assertEquals("3.0.3", spec.path("openapi").asString());
+        List<String> problems = new ArrayList<>();
+        collectRefs(spec, problems);
+        spec.path("paths").properties().forEach(path ->
+                OpenApiResponseValidator.methods(path.getValue()).forEach(method ->
+                        path.getValue().path(method).path("responses").properties().forEach(response -> {
+                            String where = method.toUpperCase(Locale.ROOT) + " " + path.getKey() + " " + response.getKey();
+                            try {
+                                JsonNode schema = OpenApiResponseValidator.resolve(response.getValue(), 0)
+                                        .path("content").path("application/json").path("schema");
+                                if (!schema.isMissingNode()) {
+                                    SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12)
+                                            .getSchema(OpenApiResponseValidator.toJsonSchema(schema));
+                                }
+                            } catch (RuntimeException e) {
+                                problems.add(where + ": " + e.getMessage());
+                            }
+                        })));
+        assertEquals(List.of(), problems);
     }
 
     @Test
     void specAndControllersHaveTheSameOperations() {
-        Map<Endpoint, Operation> spec = specOperations();
+        Map<Endpoint, JsonNode> spec = specOperations();
         Map<Endpoint, HandlerMethod> code = codeOperations();
 
         assertEquals(new TreeSet<>(names(code.keySet())), new TreeSet<>(names(spec.keySet())),
@@ -72,12 +91,12 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
 
     @Test
     void operationIdsMatchControllerMethods() {
-        Map<Endpoint, Operation> spec = specOperations();
+        Map<Endpoint, JsonNode> spec = specOperations();
         List<String> mismatches = new ArrayList<>();
         codeOperations().forEach((endpoint, handler) -> {
-            Operation operation = spec.get(endpoint);
-            if (operation != null && !handler.getMethod().getName().equals(operation.getOperationId())) {
-                mismatches.add(endpoint + ": spec " + operation.getOperationId() + ", code " + handler.getMethod().getName());
+            JsonNode operation = spec.get(endpoint);
+            if (operation != null && !handler.getMethod().getName().equals(operation.path("operationId").asString())) {
+                mismatches.add(endpoint + ": spec " + operation.path("operationId").asString() + ", code " + handler.getMethod().getName());
             }
         });
         assertEquals(List.of(), mismatches);
@@ -85,16 +104,16 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
 
     @Test
     void successStatusMatchesController() {
-        Map<Endpoint, Operation> spec = specOperations();
+        Map<Endpoint, JsonNode> spec = specOperations();
         List<String> mismatches = new ArrayList<>();
         codeOperations().forEach((endpoint, handler) -> {
-            Operation operation = spec.get(endpoint);
+            JsonNode operation = spec.get(endpoint);
             if (operation == null) {
                 return;
             }
             ResponseStatus responseStatus = handler.getMethodAnnotation(ResponseStatus.class);
             String expected = String.valueOf(responseStatus != null ? responseStatus.value().value() : HttpStatus.OK.value());
-            Set<String> specSuccess = operation.getResponses().keySet().stream()
+            Set<String> specSuccess = operation.path("responses").propertyNames().stream()
                     .filter(code -> code.startsWith("2"))
                     .collect(Collectors.toSet());
             if (!specSuccess.equals(Set.of(expected))) {
@@ -106,10 +125,10 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
 
     @Test
     void requiredScopesMatchPreAuthorize() {
-        Map<Endpoint, Operation> spec = specOperations();
+        Map<Endpoint, JsonNode> spec = specOperations();
         List<String> mismatches = new ArrayList<>();
         codeOperations().forEach((endpoint, handler) -> {
-            Operation operation = spec.get(endpoint);
+            JsonNode operation = spec.get(endpoint);
             if (operation == null) {
                 return;
             }
@@ -119,7 +138,7 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
             boolean codePublic = preAuthorize.value().equals("permitAll");
 
             Set<String> specScopes = new TreeSet<>(specScopes(operation));
-            boolean specPublic = operation.getSecurity() != null && operation.getSecurity().isEmpty();
+            boolean specPublic = operation.has("security") && operation.get("security").isEmpty();
 
             if (!codeScopes.equals(specScopes) || codePublic != specPublic) {
                 mismatches.add(endpoint + ": spec " + (specPublic ? "public " : "") + specScopes
@@ -134,22 +153,23 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
         mockMvc.perform(get("/docs/openapi.yaml"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("openapi: 3.0.3")));
+        // springdoc's Swagger UI shows the static spec, not a code-derived one
+        mockMvc.perform(get("/docs/api-docs/swagger-config"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.url", is("/docs/openapi.yaml")));
+        mockMvc.perform(get("/docs/swagger-ui/swagger-initializer.js"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("/docs/openapi.yaml")));
         mockMvc.perform(get("/docs/swagger-ui.html"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("swagger-ui-bundle.js")));
-        mockMvc.perform(get("/docs/webjars/swagger-ui/swagger-ui-bundle.js"))
-                .andExpect(status().isOk());
-        mockMvc.perform(get("/docs/swagger-initializer.js"))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("openapi.yaml")));
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/docs/swagger-ui/index.html"));
     }
 
-    private Map<Endpoint, Operation> specOperations() {
-        OpenAPI openApi = new OpenAPIV3Parser().readContents(OpenApiValidationConfig.readSpec(), null, null).getOpenAPI();
-        Map<Endpoint, Operation> operations = new HashMap<>();
-        openApi.getPaths().forEach((path, item) ->
-                item.readOperationsMap().forEach((method, operation) ->
-                        operations.put(new Endpoint(method.name(), path), operation)));
+    private Map<Endpoint, JsonNode> specOperations() {
+        Map<Endpoint, JsonNode> operations = new HashMap<>();
+        OpenApiResponseValidator.spec().path("paths").properties().forEach(path ->
+                OpenApiResponseValidator.methods(path.getValue()).forEach(method ->
+                        operations.put(new Endpoint(method.toUpperCase(Locale.ROOT), path.getKey()), path.getValue().path(method))));
         return operations;
     }
 
@@ -183,10 +203,26 @@ class OpenApiSpecTest extends AbstractSkdvinTest {
         return scopes;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<String> specScopes(Operation operation) {
-        Object scopes = operation.getExtensions() == null ? null : operation.getExtensions().get("x-required-scopes");
-        assertNotNull(scopes, operation.getOperationId() + " has no x-required-scopes");
-        return (List<String>) scopes;
+    private static List<String> specScopes(JsonNode operation) {
+        JsonNode scopes = operation.get("x-required-scopes");
+        assertNotNull(scopes, operation.path("operationId").asString() + " has no x-required-scopes");
+        List<String> result = new ArrayList<>();
+        scopes.forEach(scope -> result.add(scope.asString()));
+        return result;
+    }
+
+    private static void collectRefs(JsonNode node, List<String> problems) {
+        if (node.isObject()) {
+            if (node.has("$ref")) {
+                try {
+                    OpenApiResponseValidator.resolve(node, 0);
+                } catch (RuntimeException e) {
+                    problems.add(e.getMessage());
+                }
+            }
+            node.properties().forEach(entry -> collectRefs(entry.getValue(), problems));
+        } else if (node.isArray()) {
+            node.forEach(child -> collectRefs(child, problems));
+        }
     }
 }
