@@ -45,8 +45,11 @@ jobs:
     - uses: actions/setup-node@v7
       with:
         node-version: 22
+    - name: Install Redocly CLI
+      # --ignore-scripts: don't run the package's install scripts (supply-chain hardening, Sonar githubactions:S6505)
+      run: npm install --global --ignore-scripts --no-audit --no-fund @redocly/cli@2.99.0
     - name: Lint OpenAPI spec
-      run: npx --yes @redocly/cli@2.99.0 lint
+      run: redocly lint
 
   dependency-review:
     # blocks PRs that add dependencies with known vulnerabilities (GitHub-native replacement for the Snyk PR check)
