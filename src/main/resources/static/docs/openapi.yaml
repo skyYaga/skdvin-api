@@ -52,8 +52,6 @@ info:
       including the verification token.
     - `PUT /api/users` answers `204 No Content` but still sends the envelope as body.
     - `PATCH /api/legacy-voucher/{id}/redeem` answers `500` (not `409`) for an already redeemed voucher.
-    - `GET /api/settings/common` always returns `homepageHint`, `homepageHintTitle` and
-      `additionalReminderHint` as `""`, whatever is configured.
   contact:
     name: skdvin
     url: https://github.com/skyYaga/skdvin-api
@@ -2252,9 +2250,9 @@ components:
           nullable: true
           description: The FAQ, sorted by `id`.
           items: { $ref: '#/components/schemas/Faq' }
-        homepageHint: { type: string, nullable: true, description: "Always empty here (known quirk); the configured hint is in `Settings`.", example: "" }
-        homepageHintTitle: { type: string, nullable: true, description: "Always empty here (known quirk).", example: "" }
-        additionalReminderHint: { type: string, nullable: true, description: "Always empty here (known quirk).", example: "" }
+        homepageHint: { type: string, nullable: true, description: "HTML hint on the booking page; empty if none.", example: "" }
+        homepageHintTitle: { type: string, nullable: true, description: "Title of the hint; empty if none.", example: "" }
+        additionalReminderHint: { type: string, nullable: true, description: "HTML added to the reminder mail; empty if none.", example: "" }
 
     # ------------------------------------------------------------ users
     User:

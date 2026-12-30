@@ -169,8 +169,7 @@ class SettingsControllerTest extends AbstractSkdvinTest {
     }
 
     @Test
-    void testGetLanguageSettings_HintsAreAlwaysEmpty() throws Exception {
-        // Known quirk, documented in the spec: the public settings never carried the hints.
+    void testGetLanguageSettings_ReturnsHints() throws Exception {
         Settings settings = ModelMockHelper.createSettings();
         LanguageSettings languageSettings = settings.getLanguageSettings().get(Locale.GERMAN.getLanguage());
         languageSettings.setHomepageHint("Hint");
@@ -181,9 +180,9 @@ class SettingsControllerTest extends AbstractSkdvinTest {
                 .header("Accept-Language", "de")
                 .contentType(contentType))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.payload.homepageHint", is("")))
-                .andExpect(jsonPath("$.payload.homepageHintTitle", is("")))
-                .andExpect(jsonPath("$.payload.additionalReminderHint", is("")))
+                .andExpect(jsonPath("$.payload.homepageHint", is("Hint")))
+                .andExpect(jsonPath("$.payload.homepageHintTitle", is("Title")))
+                .andExpect(jsonPath("$.payload.additionalReminderHint", is(languageSettings.getAdditionalReminderHint())))
                 .andExpect(jsonPath("$.payload.faq", hasSize(languageSettings.getFaq().size())));
     }
 

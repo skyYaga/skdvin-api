@@ -17,12 +17,7 @@ public interface SettingsMapper {
 
     Settings toEntity(String id, SettingsInputDto input);
 
-    // The hints are always empty here, as they were before the API models were generated
-    // (Lombok @Value never set them). Kept so this refactoring doesn't change the API; see the spec's quirks.
     @Mapping(target = ".", source = "commonSettings")
     @Mapping(target = ".", source = "languageSettings")
-    @Mapping(target = "homepageHint", constant = "")
-    @Mapping(target = "homepageHintTitle", constant = "")
-    @Mapping(target = "additionalReminderHint", constant = "")
     PublicSettingsDto toDto(PublicSettings publicSettings);
 }
