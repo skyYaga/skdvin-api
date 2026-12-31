@@ -9,9 +9,13 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SkdvinBackendApplicationCorsTest {
@@ -48,4 +52,56 @@ class SkdvinBackendApplicationCorsTest {
         assertTrue(source.getCorsConfigurations().isEmpty());
     }
 
+    @Test
+    void testAllowedOriginsAreTrimmedAndTrailingSlashRemoved() {
+        CorsConfiguration cors = corsConfiguration(" https://a.example.com/ , https://b.example.com,,");
+
+        assertEquals(List.of("https://a.example.com", "https://b.example.com"), cors.getAllowedOrigins());
+        assertNull(cors.getAllowedOriginPatterns());
+        assertNull(cors.checkOrigin("https://mail.example.com"));
+    }
+
+    @Test
+    void testBlankAllowedOriginsFallBackToBaseurl() {
+        CorsConfiguration cors = corsConfiguration("  ");
+
+        assertEquals(List.of("https://mail.example.com"), cors.getAllowedOrigins());
+    }
+
+    @Test
+    void testPatternEntries() {
+        CorsConfiguration cors = corsConfiguration(
+                "https://uat.example.com,https://*-skdvin-webapp-uat.andreas-mueller-384.workers.dev");
+
+        assertEquals(List.of("https://uat.example.com"), cors.getAllowedOrigins());
+        assertEquals(List.of("https://*-skdvin-webapp-uat.andreas-mueller-384.workers.dev"),
+                cors.getAllowedOriginPatterns());
+        assertNotNull(cors.checkOrigin("https://pr-12-skdvin-webapp-uat.andreas-mueller-384.workers.dev"));
+        assertNotNull(cors.checkOrigin("https://uat.example.com"));
+        assertNull(cors.checkOrigin("https://evil.workers.dev"));
+    }
+
+    @Test
+    void testBareWildcardIsRejected() {
+        assertThrows(IllegalStateException.class, () -> corsConfiguration("*"));
+        assertThrows(IllegalStateException.class, () -> corsConfiguration("https://a.example.com, *"));
+    }
+
+    @Test
+    void testBareWildcardIgnoredWhenCorsDisabled() {
+        ApplicationConfig config = new ApplicationConfig();
+        ReflectionTestUtils.setField(config, "corsEnabled", false);
+        ReflectionTestUtils.setField(config, "allowedOrigins", "*");
+
+        assertDoesNotThrow(config::corsConfigurationSource);
+    }
+
+    private static CorsConfiguration corsConfiguration(String allowedOrigins) {
+        ApplicationConfig config = new ApplicationConfig();
+        ReflectionTestUtils.setField(config, "corsEnabled", true);
+        ReflectionTestUtils.setField(config, "corsUrl", "https://mail.example.com");
+        ReflectionTestUtils.setField(config, "allowedOrigins", allowedOrigins);
+        UrlBasedCorsConfigurationSource source = (UrlBasedCorsConfigurationSource) config.corsConfigurationSource();
+        return source.getCorsConfigurations().get("/**");
+    }
 }
