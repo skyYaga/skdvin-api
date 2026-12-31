@@ -14,6 +14,7 @@ import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 
 import java.time.Duration;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -25,6 +26,9 @@ public class ApplicationConfig {
 
     @Value("${skdvin.baseurl:}")
     private String corsUrl;
+
+    @Value("${skdvin.cors.allowed-origins:}")
+    private String allowedOrigins;
 
     @Value("${skdvin.timezone}")
     private String timezone;
@@ -58,7 +62,13 @@ public class ApplicationConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         if (corsEnabled) {
             CorsConfiguration config = new CorsConfiguration();
-            config.setAllowedOrigins(List.of(corsUrl));
+            List<String> origins = parseOrigins(
+                    allowedOrigins == null || allowedOrigins.isBlank() ? corsUrl : allowedOrigins);
+            config.setAllowedOrigins(origins.stream().filter(o -> !o.contains("*")).toList());
+            List<String> patterns = origins.stream().filter(o -> o.contains("*")).toList();
+            if (!patterns.isEmpty()) {
+                config.setAllowedOriginPatterns(patterns);
+            }
             config.setAllowedMethods(List.of(
                     HttpMethod.GET.name(),
                     HttpMethod.POST.name(),
@@ -72,5 +82,25 @@ public class ApplicationConfig {
             source.registerCorsConfiguration("/**", config);
         }
         return source;
+    }
+
+    /**
+     * Splits a comma-separated origin list: entries are trimmed, empty ones dropped and a trailing
+     * {@code /} removed, because browsers send the origin without one. A bare {@code *} is rejected.
+     */
+    private static List<String> parseOrigins(String value) {
+        if (value == null) {
+            return List.of();
+        }
+        List<String> origins = Arrays.stream(value.split(","))
+                .map(String::trim)
+                .map(o -> o.endsWith("/") ? o.substring(0, o.length() - 1) : o)
+                .filter(o -> !o.isEmpty())
+                .toList();
+        if (origins.contains(CorsConfiguration.ALL)) {
+            throw new IllegalStateException("skdvin.cors.allowed-origins must not contain a bare '*'; "
+                    + "list the origins or use a pattern such as https://*.example.com");
+        }
+        return origins;
     }
 }
