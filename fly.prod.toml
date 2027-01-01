@@ -1,0 +1,41 @@
+# Fly.io app for the prod API. Deployed by .github/workflows/deploy.yml with a prebuilt image
+# (flyctl deploy -c fly.prod.toml --image registry.fly.io/skdvin-api-prod@sha256:...).
+# Secrets (AUTH0_*, DB_URI, MAIL_*, SENTRY_DSN, SKDVIN_*) are set with `fly secrets set`, not here.
+app = "skdvin-api-prod"
+primary_region = "fra" # next to the Atlas clusters (AWS Frankfurt)
+kill_signal = "SIGTERM" # Spring Boot shuts down gracefully on SIGTERM
+kill_timeout = "30s"
+
+[deploy]
+  # start the new machine next to the old one and switch once its health check passes;
+  # both run for a moment, ShedLock keeps the scheduled tasks from running twice
+  strategy = "bluegreen"
+
+[env]
+  # Paketo memory calculator, sized for 512 MB: 50 thread stacks and a 64 MB code cache (default 240 MB)
+  # leave ~260 MB heap. Tested locally: ~270 MB RSS idle, ~320 MB under load
+  BPL_JVM_THREAD_COUNT = "50"
+  JAVA_TOOL_OPTIONS = "-XX:ReservedCodeCacheSize=64M"
+  SERVER_TOMCAT_THREADS_MAX = "50"
+  # Fly's proxy terminates TLS and sends X-Forwarded-*; Boot does this by itself only on platforms
+  # it detects (Heroku), so request URLs (e.g. springdoc's server URL) stay https
+  SERVER_FORWARD_HEADERS_STRATEGY = "native"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # always on: the @Scheduled tasks (outbox mails, reminders, cancellations) need a running instance
+  auto_stop_machines = "off"
+  auto_start_machines = false
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/actuator/health"
+    grace_period = "60s"
+    interval = "15s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

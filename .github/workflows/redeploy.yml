@@ -1,0 +1,43 @@
+# Redeploys an image that is already in GHCR, e.g. to roll back. Find the digest of a previous
+# deployment in the summary of its "Build image and deploy" run, or under Packages → skdvin-api.
+name: Redeploy image
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [uat, prod]
+        required: true
+      digest:
+        description: Image digest in GHCR (sha256:...)
+        type: string
+        required: true
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  redeploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@fc53c09e1bc3be6f54706524e3b82c4f462f77be # 1.5
+      - name: Deploy ${{ inputs.digest }} to ${{ inputs.environment }}
+        run: .github/scripts/fly-deploy.sh "$ENV_NAME" "$DIGEST"
+        env:
+          ENV_NAME: ${{ inputs.environment }}
+          DIGEST: ${{ inputs.digest }}
+          GHCR_IMAGE: ghcr.io/skyyaga/skdvin-api
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
