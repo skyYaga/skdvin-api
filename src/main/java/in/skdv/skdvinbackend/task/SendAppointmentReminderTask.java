@@ -7,7 +7,7 @@ import in.skdv.skdvinbackend.service.IEmailService;
 import jakarta.mail.MessagingException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -22,9 +22,7 @@ public class SendAppointmentReminderTask {
     private final IEmailService emailService;
 
     @Scheduled(fixedDelay = 1000 * 60 * 30, initialDelay = 1000 * 60) // every 30 minutes
-    @ConditionalOnProperty(
-            value = "app.scheduling.enable", havingValue = "true", matchIfMissing = true
-    )
+    @SchedulerLock(name = "SendAppointmentReminderTask.sendReminder", lockAtMostFor = "PT29M", lockAtLeastFor = "PT1M")
     public void sendReminder() {
         List<Appointment> nextWeeksAppointments = appointmentService.findAppointmentsWithinNextWeek();
         nextWeeksAppointments.stream()

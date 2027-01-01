@@ -5,7 +5,7 @@ import in.skdv.skdvinbackend.service.IAppointmentService;
 import in.skdv.skdvinbackend.service.IEmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -20,9 +20,7 @@ public class CancelUnconfirmedAppointmentsTask {
     private final IEmailService emailService;
 
     @Scheduled(fixedRate = 1000 * 60 * 10, initialDelay = 1000 * 60) // every 10 minutes
-    @ConditionalOnProperty(
-            value = "app.scheduling.enable", havingValue = "true", matchIfMissing = true
-    )
+    @SchedulerLock(name = "CancelUnconfirmedAppointmentsTask.cancelAppointments", lockAtMostFor = "PT9M", lockAtLeastFor = "PT1M")
     public void cancelAppointments() {
         List<Appointment> unconfirmedAppointments = appointmentService.findUnconfirmedAppointments();
         unconfirmedAppointments.forEach(appointment -> {

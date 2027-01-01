@@ -26,7 +26,9 @@ import java.time.ZoneId;
         "auth0.management.url=http://localhost:${wiremock.server.port}/api/v2",
         "auth0.management.client-id=foo",
         "auth0.management.client-secret=foo",
-        "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://example.com"
+        "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://example.com",
+        // tests call the tasks directly; background runs would race with them
+        "skdvin.scheduling.enabled=false"
 })
 @EnableWireMock
 @Import(OpenApiValidationConfig.class)

@@ -32,6 +32,7 @@
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
         <mapstruct.version>1.7.0</mapstruct.version>
         <sentry.version>8.69.1</sentry.version>
+        <shedlock.version>7.13.0</shedlock.version>
         <wiremock-spring-boot.version>4.4.7</wiremock-spring-boot.version>
         <springdoc.version>3.3.1</springdoc.version>
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
@@ -106,6 +107,17 @@
             <groupId>io.sentry</groupId>
             <artifactId>sentry-logback</artifactId>
             <version>${sentry.version}</version>
+        </dependency>
+        <dependency>
+            <!-- one run per scheduled task across instances (zero-downtime deploys, cutovers) -->
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-mongo</artifactId>
+            <version>${shedlock.version}</version>
         </dependency>
 
         <dependency>

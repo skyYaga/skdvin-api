@@ -9,7 +9,7 @@ import in.skdv.skdvinbackend.service.IAppointmentService;
 import in.skdv.skdvinbackend.service.IEmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,9 +25,7 @@ public class MailScheduler {
     private final IAppointmentService appointmentService;
 
     @Scheduled(fixedDelay = 1000 * 10, initialDelay = 1000 * 30) // every 10 seconds
-    @ConditionalOnProperty(
-            value = "app.scheduling.enable", havingValue = "true", matchIfMissing = true
-    )
+    @SchedulerLock(name = "MailScheduler.send", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void send() {
         List<OutgoingMail> outgoingMails = emailOutboxRepository.findByStatus(Status.OPEN);
         outgoingMails.forEach(this::sendMail);

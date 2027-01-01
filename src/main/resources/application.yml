@@ -26,6 +26,10 @@ spring:
           auth: true
           starttls:
             enable: true
+          # JavaMail waits forever by default: a hung SMTP connection would block the scheduler thread
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
     protocol: smtp
   jackson:
     datatype:
@@ -46,6 +50,9 @@ auth0:
     timeout-seconds: 10
 skdvin:
   timezone: Europe/Berlin
+  # false: no @Scheduled tasks on this instance (standby, tests); see SchedulingConfig
+  scheduling:
+    enabled: ${SKDVIN_SCHEDULING_ENABLED:true}
   # base URL of the webapp: the links in mails start with it, and it is the default CORS origin
   baseurl: ${SKDVIN_BASEURL:}
   from: ${SKDVIN_FROM:}
