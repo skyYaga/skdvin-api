@@ -1,4 +1,4 @@
-# Fly.io app for the uat API. Deployed by .github/workflows/deploy.yml with a prebuilt image
+# Fly.io app for the uat API. Deployed by .github/workflows/maven-build.yml (jobs deploy-*) with a prebuilt image
 # (flyctl deploy -c fly.uat.toml --image registry.fly.io/skdvin-api-uat@sha256:...).
 # Secrets (AUTH0_*, DB_URI, MAIL_*, SENTRY_DSN, SKDVIN_*) are set with `fly secrets set`, not here.
 app = "skdvin-api-uat"
