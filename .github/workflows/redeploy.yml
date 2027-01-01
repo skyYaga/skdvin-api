@@ -1,5 +1,5 @@
 # Redeploys an image that is already in GHCR, e.g. to roll back. Find the digest of a previous
-# deployment in the summary of its "Build image and deploy" run, or under Packages → skdvin-api.
+# deployment in the summary of its "Java CI with Maven" run (job "image"), or under Packages → skdvin-api.
 name: Redeploy image
 
 on:
@@ -16,7 +16,7 @@ on:
         required: true
 
 concurrency:
-  group: deploy
+  group: deploy-${{ inputs.environment }}
   cancel-in-progress: false
 
 permissions:
