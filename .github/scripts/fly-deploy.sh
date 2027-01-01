@@ -28,7 +28,9 @@ skopeo copy --preserve-digests \
 echo "::endgroup::"
 
 echo "::group::Deploy ${app}"
-flyctl deploy --config "$config" --image "${fly_image}@${digest}" --yes --wait-timeout 10m
+# --ha=false: one always-on machine. Without it the first deploy of an app creates a second machine
+# "for high availability", which doubles the cost (ShedLock would keep it safe, but it isn't needed)
+flyctl deploy --config "$config" --image "${fly_image}@${digest}" --ha=false --yes --wait-timeout 10m
 echo "::endgroup::"
 
 echo "Smoke test ${health_url}"
